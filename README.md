@@ -2,13 +2,13 @@
 
 Mix Spotify podcast episodes with music: pick episodes, choose saved songs or a playlist, then **Play now** on a Spotify Connect device. This replaces your current playback.
 
-[Open the app](https://happy-ground-0d8a70103.4.azurestaticapps.net/) — available to anyone with Spotify Premium. Sign in and connect a Spotify device to play.
+[Open the app](https://queuetun.es/) — available to anyone with Spotify Premium. Sign in and connect a Spotify device to play.
 
 Use **Log out** in the header to end your QueueTunes session on this browser. Spotify playback continues, and your Spotify browser session remains signed in.
 
 ## Run locally
 
-Requires Node.js 22.13 or later within the 22.x series and your own Spotify Developer app.
+Requires Node.js 24 and your own Spotify Developer app.
 
 ```bash
 npm --prefix frontend ci
@@ -24,9 +24,9 @@ Built with React, TypeScript, Vite, Tailwind, and Express. See [setup, checks, a
 ## Infrastructure
 
 [Azure Bicep configuration](infra/README.md) models existing resources and
-the staged `queuetun.es` domain setup. CI compiles the Bicep files;
-infrastructure is deployed locally after a reviewed what-if. See the
-adoption boundaries and cutover steps before applying.
+the `queuetun.es` domain. CI compiles the Bicep files; infrastructure is
+deployed locally after a reviewed what-if. See the adoption boundaries
+before applying.
 
 ## License
 

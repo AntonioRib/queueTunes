@@ -5,7 +5,7 @@ param hosting = {
   planName: '<app-service-plan>'
   backendName: '<backend-app>'
   backendLocation: 'germanywestcentral'
-  backendRuntime: 'NODE|18-lts'
+  backendRuntime: 'NODE|24-lts'
   frontendName: '<static-web-app>'
   frontendLocation: 'westeurope'
   repositoryUrl: 'https://github.com/AntonioRib/queueTunes'

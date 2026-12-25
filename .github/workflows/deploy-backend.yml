@@ -46,7 +46,7 @@ jobs:
       - name: Set up Node.js version
         uses: actions/setup-node@v5
         with:
-          node-version: "22.x"
+          node-version: "24.x"
 
       - name: Install production dependencies and check syntax
         run: |

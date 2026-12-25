@@ -95,7 +95,7 @@ for (const [name, filename] of [
     assert.doesNotMatch(workflow, /^\s+pull_request(?:_target)?:/m);
     assert.match(workflow, /ref: \$\{\{ github\.event\.workflow_run\.head_sha/);
     assert.match(workflow, /persist-credentials: false/);
-    assert.match(workflow, /node-version: "22\.x"/);
+    assert.match(workflow, /node-version: "24\.x"/);
     assert.match(workflow, /(?:environment: Production|name: "Production")/);
   });
   if (name === 'backend') {
@@ -141,7 +141,7 @@ test('only the original SVG icon is referenced and distributed', () => {
 
 test('license and runtime declarations are consistent', () => {
   assert.match(read('LICENSE'), /^ISC License/);
-  for (const [project, nodeRange] of [['frontend', '^22.13.0'], ['backend', '22.x']]) {
+  for (const [project, nodeRange] of [['frontend', '24.x'], ['backend', '24.x']]) {
     const pkg = JSON.parse(read(`${project}/package.json`));
     const lock = JSON.parse(read(`${project}/package-lock.json`));
     assert.equal(pkg.license, 'ISC');

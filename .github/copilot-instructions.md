@@ -3,7 +3,7 @@
 Keep this file, `CLAUDE.md`, and `.github/copilot-instructions.md` synchronized.
 
 - Flow: pick episodes → pick songs → replace playback through Spotify Connect. Do not restore the retired tabs or queue-appending flow.
-- Stack: React 18, TypeScript, Vite, Tailwind, Vitest; Express backend; Node 22.
+- Stack: React 18, TypeScript, Vite, Tailwind, Vitest; Express backend; Node 24.
 - Setup and checks: [docs/runbook.md](../docs/runbook.md). Use the tracked `.env.example` files; browser `VITE_*` values are public.
 - Use `getValidAccessToken()` from `frontend/src/Utils/Login.ts` for user-authenticated services.
 - Keep user-facing copy in `frontend/src/strings.ts` and frontend API bases in `frontend/src/config/endpoints.ts`.
