@@ -1,6 +1,9 @@
 import { EpisodeWithShow } from '../../Models/EpisodeWithShow';
 import { SpotifyTrack } from '../../Models/SpotifyTrack';
 import { strings } from '../../strings';
+import { spotifyLink } from '../../Utils/spotifyLink';
+import { SpotifyAttribution } from './SpotifyAttribution';
+import { SpotifyContentLink } from './SpotifyContentLink';
 
 /** Props for {@link NowPlayingSummary}. */
 export interface NowPlayingSummaryProps {
@@ -16,18 +19,14 @@ export interface NowPlayingSummaryProps {
  * "Start over" button that clears selections and returns to Step 1.
  */
 export function NowPlayingSummary({ episodes, songs, songsPerEpisode, onStartOver }: NowPlayingSummaryProps) {
-    const rows: { kind: 'episode' | 'song'; label: string; sub?: string }[] = [];
+    const rows: ({ kind: 'episode'; item: EpisodeWithShow } | { kind: 'song'; item: SpotifyTrack })[] = [];
     let songIndex = 0;
     for (const ep of episodes) {
-        rows.push({ kind: 'episode', label: ep.name, sub: ep.showName });
+        rows.push({ kind: 'episode', item: ep });
         for (let i = 0; i < songsPerEpisode; i++) {
             const song = songs[songIndex];
             if (!song) break;
-            rows.push({
-                kind: 'song',
-                label: song.name,
-                sub: song.artists.map(a => a.name).join(', '),
-            });
+            rows.push({ kind: 'song', item: song });
             songIndex++;
         }
     }
@@ -41,34 +40,56 @@ export function NowPlayingSummary({ episodes, songs, songsPerEpisode, onStartOve
                 </p>
             </div>
 
-            <ol className="flex flex-col gap-1">
-                {rows.map((row, idx) => (
-                    <li
-                        key={idx}
-                        className={`flex items-center gap-3 rounded-lg p-3 ${
-                            row.kind === 'episode' ? 'bg-zinc-800' : 'bg-zinc-900'
-                        }`}
-                    >
-                        <span className="text-xs text-zinc-400">{idx + 1}</span>
-                        <span aria-hidden="true" className="text-xs">
-                            {row.kind === 'episode' ? '🎙️' : '🎵'}
-                        </span>
-                        <span className="sr-only">{row.kind === 'episode' ? 'Episode: ' : 'Song: '}</span>
-                        <div className="flex min-w-0 flex-col">
-                            <span className="truncate text-sm text-white">{row.label}</span>
-                            {row.sub && <span className="truncate text-xs text-zinc-400">{row.sub}</span>}
-                        </div>
-                    </li>
-                ))}
-            </ol>
+            <SpotifyAttribution label={strings.spotifyAttribution.queue} context={strings.spotifyAttribution.queueContext}>
+                <ol className="flex flex-col gap-1">
+                    {rows.map((row, idx) => (
+                        <li key={idx} className="flex items-center gap-3 rounded-lg bg-zinc-800 p-3">
+                            <span className="text-xs text-zinc-300">{idx + 1}</span>
+                            <span aria-hidden="true" className="text-xs">
+                                {row.kind === 'episode' ? '🎙️' : '🎵'}
+                            </span>
+                            <span className="sr-only">{row.kind === 'episode' ? 'Episode: ' : 'Song: '}</span>
+                            <div className="flex min-w-0 flex-col items-start">
+                                <SpotifyContentLink
+                                    href={spotifyLink(row.kind === 'episode' ? 'episode' : 'track', row.item.id)}
+                                    className="break-words text-sm text-white"
+                                >
+                                    {row.item.name}
+                                </SpotifyContentLink>
+                                {row.kind === 'episode' ? (
+                                    <SpotifyContentLink
+                                        href={spotifyLink('show', row.item.showId)}
+                                        className="break-words text-xs text-zinc-300"
+                                    >
+                                        {row.item.showName}
+                                    </SpotifyContentLink>
+                                ) : (
+                                    <span className="break-words text-xs text-zinc-300">
+                                        {row.item.artists.map((artist, artistIndex) => (
+                                            <span key={artistIndex}>
+                                                {artistIndex > 0 && ', '}
+                                                {artist.uri ? (
+                                                    <SpotifyContentLink href={spotifyLink('artist', artist.uri)}>
+                                                        {artist.name}
+                                                    </SpotifyContentLink>
+                                                ) : artist.name}
+                                            </span>
+                                        ))}
+                                    </span>
+                                )}
+                            </div>
+                        </li>
+                    ))}
+                </ol>
+            </SpotifyAttribution>
 
             <div
-                className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button
                     onClick={onStartOver}
-                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-green-500 py-3 font-semibold text-black transition-colors hover:bg-green-400"
+                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-[#1ed760] py-3 font-semibold text-black transition-colors hover:bg-green-400"
                 >
                     {strings.nowPlaying.startOver}
                 </button>

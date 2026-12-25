@@ -7,6 +7,7 @@ import { SpotifyEpisode } from './SpotifyEpisode';
  * to each episode without a second lookup.
  */
 export interface EpisodeWithShow extends SpotifyEpisode {
+    showId: string;
     showName: string;
     showImages: { url: string; height: number; width: number }[];
 }

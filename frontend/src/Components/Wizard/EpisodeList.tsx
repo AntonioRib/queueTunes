@@ -1,6 +1,7 @@
 import { EpisodeWithShow } from '../../Models/EpisodeWithShow';
 import { strings } from '../../strings';
 import { EpisodeCard } from './EpisodeCard';
+import { SpotifyAttribution } from './SpotifyAttribution';
 
 /** A day-group emitted by the Wizard's Step 1 sort. */
 export interface EpisodeGroup {
@@ -49,30 +50,32 @@ export function EpisodeList({
     }
 
     return (
-        <div className="flex flex-col gap-4">
-            {groupedEpisodes.map(group => {
-                const headingId = `episode-group-${group.day.replace(/\s+/g, '-').toLowerCase()}`;
-                return (
-                    <section key={group.day} aria-labelledby={headingId}>
-                        <h2
-                            id={headingId}
-                            className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400"
-                        >
-                            {group.day}
-                        </h2>
-                        <ul className="flex flex-col gap-2">
-                            {group.episodes.map(ep => (
-                                <EpisodeCard
-                                    key={ep.id}
-                                    episode={ep}
-                                    isChecked={checkedIds.has(ep.id)}
-                                    onToggle={onToggleEpisode}
-                                />
-                            ))}
-                        </ul>
-                    </section>
-                );
-            })}
-        </div>
+        <SpotifyAttribution label={strings.spotifyAttribution.episodes} context={strings.spotifyAttribution.episodesContext}>
+            <div className="flex flex-col gap-4">
+                {groupedEpisodes.map(group => {
+                    const headingId = `episode-group-${group.day.replace(/\s+/g, '-').toLowerCase()}`;
+                    return (
+                        <section key={group.day} aria-labelledby={headingId}>
+                            <h2
+                                id={headingId}
+                                className="mb-2 text-xs font-semibold uppercase tracking-wider text-zinc-400"
+                            >
+                                {group.day}
+                            </h2>
+                            <ul className="flex flex-col gap-2">
+                                {group.episodes.map(ep => (
+                                    <EpisodeCard
+                                        key={ep.id}
+                                        episode={ep}
+                                        isChecked={checkedIds.has(ep.id)}
+                                        onToggle={onToggleEpisode}
+                                    />
+                                ))}
+                            </ul>
+                        </section>
+                    );
+                })}
+            </div>
+        </SpotifyAttribution>
     );
 }

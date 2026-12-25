@@ -28,6 +28,8 @@ const SCOPES = [
     ...(HIDE_PLAYED_EPISODES ? ['user-read-playback-position'] : []),
 ];
 
+let pendingCodeExchange: { code: string; promise: Promise<string | null> } | null = null;
+
 export const logInWithSpotify = async (customRedirectUri?: string) => {
     let codeVerifier = localStorage.getItem('code_verifier');
 
@@ -58,24 +60,34 @@ export const logInWithSpotify = async (customRedirectUri?: string) => {
 
 export const getToken = async () => {
     const token = getFromLocalStorageWithExpiry('access_token');
-    if (token) return [token, true];
-
-    // Try refreshing with stored refresh_token before falling back
-    const refreshToken = localStorage.getItem('refresh_token');
-    if (refreshToken) {
-        const refreshed = await refreshAccessToken(refreshToken);
-        if (refreshed) return [refreshed, true];
-        // Refresh failed. If it was invalid_grant, handleInvalidGrant() already started
-        // re-login. For transient failures we fall through to the public-token paths.
+    const code = new URLSearchParams(window.location.search).get('code');
+    if (token && code && !localStorage.getItem('code_verifier')) {
+        cleanCodeFromUrl();
+        return [token, true];
     }
 
-    const urlParams = new URLSearchParams(window.location.search);
-
-    const code = urlParams.get('code') as string;
     if (code) {
-        const exchanged = await requestToken(code);
+        if (!pendingCodeExchange || pendingCodeExchange.code !== code) {
+            const promise = requestToken(code);
+            pendingCodeExchange = { code, promise };
+            const clearPending = () => {
+                if (pendingCodeExchange?.promise === promise) pendingCodeExchange = null;
+            };
+            void promise.then(clearPending, clearPending);
+        }
+        const exchanged = await pendingCodeExchange.promise;
         if (exchanged) return [exchanged, true];
-        // Fall through if the exchange failed (stale code, mismatched verifier, …).
+        const existingToken = getFromLocalStorageWithExpiry('access_token');
+        if (existingToken) return [existingToken, true];
+    } else {
+        if (token) return [token, true];
+
+        // Avoid refreshing after a rejected callback: a stale refresh token can restart authorization.
+        const refreshToken = localStorage.getItem('refresh_token');
+        if (refreshToken) {
+            const refreshed = await refreshAccessToken(refreshToken);
+            if (refreshed) return [refreshed, true];
+        }
     }
 
     const publicToken = getFromLocalStorageWithExpiry('public_access_token');
@@ -101,6 +113,7 @@ const requestToken = async (code: string): Promise<string | null> => {
     // Spotify would return `invalid_grant` and surface as a runtime error.
     if (!code_verifier) {
         cleanCodeFromUrl();
+        toast.error(strings.auth.signInFailed);
         return null;
     }
 
@@ -138,17 +151,14 @@ const requestToken = async (code: string): Promise<string | null> => {
         cleanCodeFromUrl();
         return null;
     } catch (error) {
-        // Stale code / verifier mismatch / redirect mismatch surface as
-        // `invalid_grant` — expected on a reload after login succeeded and
-        // safe to swallow. Anything else is a real config/network problem
-        // and deserves both a console.error and a toast.
         cleanCodeFromUrl();
         if (isInvalidGrantError(error)) {
             localStorage.removeItem('code_verifier');
             localStorage.removeItem('oauth_redirect_uri');
+            toast.error(strings.auth.signInFailed);
             return null;
         }
-        console.error('OAuth code exchange failed:', error);
+        console.error('OAuth code exchange failed.');
         toast.error(strings.auth.signInFailed);
         return null;
     }

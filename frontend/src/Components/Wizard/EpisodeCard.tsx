@@ -1,4 +1,7 @@
 import { EpisodeWithShow } from '../../Models/EpisodeWithShow';
+import { strings } from '../../strings';
+import { spotifyLink } from '../../Utils/spotifyLink';
+import { SpotifyContentLink } from './SpotifyContentLink';
 
 /**
  * Convert Spotify's milliseconds duration into a compact "Xh Ym" string.
@@ -27,38 +30,52 @@ export interface EpisodeCardProps {
 export function EpisodeCard({ episode, isChecked, onToggle }: EpisodeCardProps) {
     const smallestShowImg = episode.showImages?.[episode.showImages.length - 1]?.url;
     const smallestEpImg = episode.images?.[episode.images.length - 1]?.url;
+    const episodeUrl = spotifyLink('episode', episode.id);
+    const showUrl = spotifyLink('show', episode.showId);
+    const imageUrl = smallestShowImg || smallestEpImg;
     return (
         <li className="list-none">
-            <label
-                className={`flex min-h-[56px] cursor-pointer items-center gap-3 rounded-lg p-3 transition-colors ${
-                    isChecked ? 'bg-zinc-800' : 'bg-zinc-900'
+            <div
+                onClick={event => {
+                    if (event.target instanceof Element && !event.target.closest('a, input')) {
+                        onToggle(episode.id);
+                    }
+                }}
+                className={`flex min-h-[56px] cursor-pointer items-center gap-3 rounded-lg border p-3 transition-colors ${
+                    isChecked ? 'border-[#1ed760] bg-green-950/30' : 'border-transparent bg-zinc-800'
                 }`}
             >
                 <input
                     type="checkbox"
                     checked={isChecked}
                     onChange={() => onToggle(episode.id)}
-                    className="h-5 w-5 shrink-0 accent-green-500"
+                    aria-label={strings.episodePicker.selectEpisode(episode.name)}
+                    className="h-5 w-5 shrink-0 accent-[#1ed760]"
                 />
-                <img
-                    src={smallestShowImg || smallestEpImg}
-                    alt=""
-                    aria-hidden="true"
-                    className="h-12 w-12 shrink-0 rounded object-cover"
-                />
-                <div className="flex min-w-0 flex-col">
-                    <span
-                        className={`truncate text-sm font-medium ${
-                            isChecked ? 'text-white' : 'text-zinc-300'
-                        }`}
+                {imageUrl && (
+                    <SpotifyContentLink
+                        href={smallestShowImg ? showUrl : episodeUrl}
+                        ariaLabel={strings.episodePicker.openOnSpotify(smallestShowImg ? episode.showName : episode.name)}
+                        className="shrink-0"
+                    >
+                        <img src={imageUrl} alt="" className="h-12 w-12 rounded object-contain lg:rounded-lg" />
+                    </SpotifyContentLink>
+                )}
+                <div className="flex min-w-0 flex-col items-start">
+                    <SpotifyContentLink
+                        href={episodeUrl}
+                        className={`break-words text-sm font-medium ${isChecked ? 'text-white' : 'text-zinc-300'}`}
                     >
                         {episode.name}
-                    </span>
-                    <span className={`truncate text-xs ${isChecked ? 'text-zinc-400' : 'text-zinc-500'}`}>
-                        {episode.showName} · {formatDuration(episode.duration_ms)}
+                    </SpotifyContentLink>
+                    <span className="text-xs text-zinc-300">
+                        <SpotifyContentLink href={showUrl} className="break-words">
+                            {episode.showName}
+                        </SpotifyContentLink>
+                        {' · '}{formatDuration(episode.duration_ms)}
                     </span>
                 </div>
-            </label>
+            </div>
         </li>
     );
 }

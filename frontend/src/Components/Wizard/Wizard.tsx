@@ -74,10 +74,12 @@ export function Wizard() {
     const abortRef = useRef<AbortController | null>(null);
 
     useEffect(() => {
+        let active = true;
         (async () => {
             const [token, isUserToken] = await getToken();
-            setIsLoggedIn(!!token && isUserToken);
+            if (active) setIsLoggedIn(!!token && isUserToken);
         })();
+        return () => { active = false; };
     }, [location.search]);
 
     const handleLookbackChange = useCallback((days: LookbackDays) => {

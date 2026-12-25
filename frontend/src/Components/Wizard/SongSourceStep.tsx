@@ -4,6 +4,9 @@ import { GetPlaylistInfo } from '../../Services/GetPlaylistInfo';
 import { GetPlaylistIdFromUrl } from '../../Utils/GetPlaylistIdFromUrl';
 import { ValidatePlaylistUrl } from '../../Utils/ValidatePlaylistUrl';
 import { strings } from '../../strings';
+import { spotifyLink } from '../../Utils/spotifyLink';
+import { SpotifyAttribution } from './SpotifyAttribution';
+import { SpotifyContentLink } from './SpotifyContentLink';
 
 /** Kinds of song source the wizard supports. */
 export type SongSource =
@@ -105,24 +108,28 @@ export function SongSourceStep({
 
             <fieldset className="flex flex-col gap-2 rounded-lg bg-zinc-900 p-3">
                 <legend className="sr-only">{strings.songSource.sourceLegend}</legend>
-                <label className="flex min-h-[44px] items-center gap-3">
+                <label className={`flex min-h-[44px] items-center gap-3 rounded-lg border p-2 ${
+                    source.kind === 'my-songs' ? 'border-[#1ed760] bg-green-950/30' : 'border-transparent'
+                }`}>
                     <input
                         type="radio"
                         name="song-source"
                         checked={source.kind === 'my-songs'}
                         onChange={() => onSourceChange({ kind: 'my-songs' })}
-                        className="h-5 w-5 accent-green-500"
+                        className="h-5 w-5 accent-[#1ed760]"
                     />
                     <span className="text-base text-white sm:text-sm">{strings.songSource.mySongsLabel}</span>
                     <span className="text-xs text-zinc-400">{strings.songSource.mySongsHint}</span>
                 </label>
-                <label className="flex min-h-[44px] items-center gap-3">
+                <label className={`flex min-h-[44px] items-center gap-3 rounded-lg border p-2 ${
+                    source.kind === 'playlist' ? 'border-[#1ed760] bg-green-950/30' : 'border-transparent'
+                }`}>
                     <input
                         type="radio"
                         name="song-source"
                         checked={source.kind === 'playlist'}
                         onChange={() => onSourceChange({ kind: 'playlist', url: urlInput })}
-                        className="h-5 w-5 accent-green-500"
+                        className="h-5 w-5 accent-[#1ed760]"
                     />
                     <span className="text-base text-white sm:text-sm">{strings.songSource.playlistLabel}</span>
                 </label>
@@ -158,12 +165,19 @@ export function SongSourceStep({
                             </p>
                         )}
                         {source.info && !isLoading && !loadError && (
-                            <div className="rounded-lg bg-zinc-800 p-3">
-                                <p className="text-sm font-medium text-white">{source.info.name}</p>
-                                <p className="text-xs text-zinc-400">
-                                    {strings.songSource.playlistTrackCount(source.info.tracks?.total ?? 0)}
-                                </p>
-                            </div>
+                            <SpotifyAttribution label={strings.spotifyAttribution.playlist} context={strings.spotifyAttribution.playlistContext}>
+                                <div className="rounded-lg bg-zinc-800 p-3">
+                                    <SpotifyContentLink
+                                        href={spotifyLink('playlist', GetPlaylistIdFromUrl(source.url))}
+                                        className="break-words text-sm font-medium text-white"
+                                    >
+                                        {source.info.name}
+                                    </SpotifyContentLink>
+                                    <p className="text-xs text-zinc-300">
+                                        {strings.songSource.playlistTrackCount(source.info.tracks?.total ?? 0)}
+                                    </p>
+                                </div>
+                            </SpotifyAttribution>
                         )}
                     </div>
                 )}
@@ -196,7 +210,10 @@ export function SongSourceStep({
                                 value={songsPerEpisode}
                                 onChange={e => onSongsPerEpisodeChange(Number(e.target.value))}
                                 aria-valuetext={`${songsPerEpisode} song${songsPerEpisode === 1 ? '' : 's'} per episode`}
-                                className="mt-2 h-2 w-full cursor-pointer appearance-none rounded-lg bg-zinc-700 accent-green-500"
+                                className="mt-2 h-2 w-full cursor-pointer appearance-none rounded-lg bg-zinc-700 accent-[#1ed760]"
+                                style={{
+                                    background: `linear-gradient(to right, #1ed760 ${(songsPerEpisode - 1) * 25}%, #3f3f46 ${(songsPerEpisode - 1) * 25}%)`,
+                                }}
                             />
                         </div>
                         <label className="flex min-h-[44px] items-center gap-2 text-sm text-white">
@@ -204,7 +221,7 @@ export function SongSourceStep({
                                 type="checkbox"
                                 checked={randomize}
                                 onChange={e => onRandomizeChange(e.target.checked)}
-                                className="h-5 w-5 accent-green-500"
+                                className="h-5 w-5 accent-[#1ed760]"
                             />
                             {strings.songSource.randomizeLabel}
                         </label>
@@ -219,19 +236,19 @@ export function SongSourceStep({
             )}
 
             <div
-                className="fixed inset-x-0 bottom-0 flex flex-col gap-2 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button
                     onClick={onPlayNow}
                     disabled={playDisabled}
-                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-green-500 py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
+                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-[#1ed760] py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
                 >
                     {strings.songSource.playNow}
                 </button>
                 <button
                     onClick={onBack}
-                    className="mx-auto block w-full max-w-md min-h-[44px] py-2 text-sm text-zinc-400 hover:text-white"
+                    className="mx-auto block w-full max-w-md min-h-[44px] py-2 text-sm text-[#1ed760] hover:text-green-300"
                 >
                     {strings.songSource.backToEpisodes}
                 </button>

@@ -17,7 +17,7 @@ export interface EpisodePickerStepProps {
     onNext: () => void;
 }
 
-const CACHE_KEY = 'wizard_episode_cache';
+const CACHE_KEY = 'wizard_episode_cache_v2';
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface EpisodeCache {
@@ -159,7 +159,7 @@ export function EpisodePickerStep({
                     const show = showsById.get(showId);
                     if (!show) continue;
                     showEpisodes.forEach(ep => {
-                        fresh.push({ ...ep, showName: show.name, showImages: show.images });
+                        fresh.push({ ...ep, showId, showName: show.name, showImages: show.images });
                     });
                 }
 
@@ -258,7 +258,7 @@ export function EpisodePickerStep({
                 {episodes.length > 0 && (
                     <button
                         onClick={toggleAll}
-                        className="min-h-[44px] rounded-md px-3 py-2 text-sm text-zinc-400 transition-colors hover:text-white"
+                        className="min-h-[44px] rounded-md px-3 py-2 text-sm text-[#1ed760] transition-colors hover:text-green-300"
                     >
                         {allSelected ? strings.episodePicker.deselectAll : strings.episodePicker.selectAll}
                     </button>
@@ -292,13 +292,13 @@ export function EpisodePickerStep({
             )}
 
             <div
-                className="fixed inset-x-0 bottom-0 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button
                     onClick={onNext}
                     disabled={!canProceed}
-                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-green-500 py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
+                    className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-[#1ed760] py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
                 >
                     {canProceed
                         ? strings.episodePicker.nextWithCount(selectedIds.size)

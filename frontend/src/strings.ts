@@ -38,6 +38,8 @@ export const strings = {
         sendingLabel: 'Sending to Spotify…',
     },
     episodePicker: {
+        selectEpisode: (name: string): string => `Select ${name}`,
+        openOnSpotify: (name: string): string => `Open ${name} on Spotify`,
         lookbackToday: 'Today',
         lookbackLast3: 'Last 3 days',
         lookbackLast7: 'Last 7 days',
@@ -95,6 +97,14 @@ export const strings = {
         summary: (episodeCount: number, songCount: number): string =>
             `${episodeCount} episode${episodeCount === 1 ? '' : 's'} interleaved with ${songCount} song${songCount === 1 ? '' : 's'}`,
         startOver: 'Start over',
+    },
+    spotifyAttribution: {
+        episodes: 'episodes',
+        episodesContext: 'Your library',
+        playlist: 'playlist preview',
+        playlistContext: 'Song source',
+        queue: 'queue',
+        queueContext: 'Now playing',
     },
     devicePicker: {
         title: 'No active device',

@@ -255,8 +255,172 @@ describe('getToken', () => {
         expect(window.location.search).toBe('');
     });
 
-    it('bails out of the code exchange when code_verifier is missing', async () => {
+    it.each(['rejection first', 'success first'])(
+        'shares a single callback exchange between concurrent initialization calls (%s)',
+        async ordering => {
+            const { Login, axios } = await loadFreshLogin('');
+            localStorage.setItem('code_verifier', 'verifier-abc');
+            window.history.replaceState({}, '', '/?code=fresh-code');
+            const invalidGrant = { response: { status: 400, data: { error: 'invalid_grant' } } };
+            axios.default.isAxiosError.mockImplementation((error: unknown) => error === invalidGrant);
+            const pending: { resolve: (value: unknown) => void; reject: (reason: unknown) => void }[] = [];
+            axios.default.post.mockImplementation(() => new Promise((resolve, reject) => {
+                pending.push({ resolve, reject });
+            }));
+
+            const first = Login.getToken();
+            const second = Login.getToken();
+            const success = {
+                data: { access_token: 'exchanged-token', token_type: 'Bearer', expires_in: 3600, refresh_token: 'refresh' },
+            };
+            if (ordering === 'rejection first' && pending[1]) {
+                pending[1].reject(invalidGrant);
+                await Promise.resolve();
+            }
+            pending[0].resolve(success);
+            await Promise.resolve();
+            if (ordering === 'success first' && pending[1]) pending[1].reject(invalidGrant);
+
+            const results = await Promise.all([first, second]);
+            expect(axios.default.post).toHaveBeenCalledTimes(1);
+            expect(results).toEqual([['exchanged-token', true], ['exchanged-token', true]]);
+        },
+    );
+
+    it('reports a failed exchange without logging credentials and accepts a later retry', async () => {
+        const { Login, axios, toast } = await loadFreshLogin('');
+        const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+        localStorage.setItem('code_verifier', 'private-verifier');
+        window.history.replaceState({}, '', '/?code=private-code');
+        axios.default.post.mockRejectedValueOnce({ config: { data: 'private-code private-verifier' } });
+
+        expect(await Login.getToken()).toEqual([null, false]);
+        expect(toast.default.error).toHaveBeenCalledWith(strings.auth.signInFailed);
+        expect(JSON.stringify(log.mock.calls)).not.toContain('private-code');
+        expect(JSON.stringify(log.mock.calls)).not.toContain('private-verifier');
+
+        localStorage.setItem('code_verifier', 'next-verifier');
+        window.history.replaceState({}, '', '/?code=next-code');
+        axios.default.post.mockResolvedValueOnce({
+            data: { access_token: 'next-token', token_type: 'Bearer', expires_in: 3600, refresh_token: 'refresh' },
+        });
+        expect(await Login.getToken()).toEqual(['next-token', true]);
+        log.mockRestore();
+    });
+
+    it.each(['invalid_grant', 'network'])(
+        'preserves an existing session when a new authorization fails (%s)',
+        async failure => {
+            const { Login, axios, toast } = await loadFreshLogin('');
+            const log = vi.spyOn(console, 'error').mockImplementation(() => {});
+            setLocalStorageWithExpiry('access_token', 'existing-token', 60_000);
+            localStorage.setItem('refresh_token', 'existing-refresh');
+            localStorage.setItem('code_verifier', 'new-verifier');
+            window.history.replaceState({}, '', '/?code=new-code');
+            const error = failure === 'invalid_grant'
+                ? { response: { status: 400, data: { error: 'invalid_grant' } } }
+                : new Error('network unavailable');
+            axios.default.isAxiosError.mockImplementation((value: unknown) => failure === 'invalid_grant' && value === error);
+            axios.default.post.mockRejectedValueOnce(error);
+
+            expect(await Login.getToken()).toEqual(['existing-token', true]);
+            expect(axios.default.post).toHaveBeenCalledTimes(1);
+            expect(toast.default.error).toHaveBeenCalledWith(strings.auth.signInFailed);
+            expect(localStorage.getItem('refresh_token')).toBe('existing-refresh');
+            log.mockRestore();
+        },
+    );
+
+    it('reports a concurrent failed callback once without retrying a stored refresh token', async () => {
+        const { Login, axios, toast } = await loadFreshLogin('');
+        localStorage.setItem('refresh_token', 'old-refresh');
+        localStorage.setItem('code_verifier', 'verifier-abc');
+        window.history.replaceState({}, '', '/?code=rejected-code');
+        const error = { response: { status: 400, data: { error: 'invalid_grant' } } };
+        axios.default.isAxiosError.mockImplementation((value: unknown) => value === error);
+        axios.default.post.mockRejectedValue(error);
+
+        expect(await Promise.all([Login.getToken(), Login.getToken()])).toEqual([[null, false], [null, false]]);
+        expect(axios.default.post).toHaveBeenCalledTimes(1);
+        expect(toast.default.error).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem('refresh_token')).toBe('old-refresh');
+    });
+
+    it('preserves the public-token fallback after a failed callback', async () => {
         const { Login, axios } = await loadFreshLogin('');
+        setLocalStorageWithExpiry('public_access_token', 'public-token', 60_000);
+        localStorage.setItem('code_verifier', 'verifier-abc');
+        window.history.replaceState({}, '', '/?code=rejected-code');
+        const error = { response: { status: 400, data: { error: 'invalid_grant' } } };
+        axios.default.isAxiosError.mockImplementation((value: unknown) => value === error);
+        axios.default.post.mockRejectedValueOnce(error);
+
+        expect(await Login.getToken()).toEqual(['public-token', false]);
+    });
+
+    it('shows a sign-in error when Spotify rejects the authorization code', async () => {
+        const { Login, axios, toast } = await loadFreshLogin('');
+        localStorage.setItem('code_verifier', 'verifier-abc');
+        window.history.replaceState({}, '', '/?code=rejected-code');
+        const invalidGrant = { response: { status: 400, data: { error: 'invalid_grant' } } };
+        axios.default.isAxiosError.mockImplementation((error: unknown) => error === invalidGrant);
+        axios.default.post.mockRejectedValueOnce(invalidGrant);
+
+        expect(await Login.getToken()).toEqual([null, false]);
+        expect(toast.default.error).toHaveBeenCalledWith(strings.auth.signInFailed);
+        expect(localStorage.getItem('code_verifier')).toBeNull();
+    });
+
+    it('exchanges a new callback before attempting to refresh a stale session', async () => {
+        vi.useFakeTimers();
+        try {
+            const { Login, axios } = await loadFreshLogin('');
+            localStorage.setItem('refresh_token', 'stale-refresh');
+            localStorage.setItem('code_verifier', 'new-verifier');
+            window.history.replaceState({}, '', '/?code=new-code');
+            const invalidGrant = { response: { status: 400, data: { error: 'invalid_grant' } } };
+            axios.default.isAxiosError.mockImplementation((error: unknown) => error === invalidGrant);
+            axios.default.post.mockImplementation((_url, body: { grant_type: string }) =>
+                body.grant_type === 'refresh_token'
+                    ? Promise.reject(invalidGrant)
+                    : Promise.resolve({ data: {
+                        access_token: 'new-token', token_type: 'Bearer', expires_in: 3600, refresh_token: 'new-refresh',
+                    } }),
+            );
+
+            expect(await Login.getToken()).toEqual(['new-token', true]);
+            expect(axios.default.post).toHaveBeenCalledTimes(1);
+            expect(axios.default.post.mock.calls[0][1].grant_type).toBe('authorization_code');
+        } finally {
+            vi.useRealTimers();
+        }
+    });
+
+    it('exchanges a new authorization callback even if an old access token is still valid', async () => {
+        const { Login, axios } = await loadFreshLogin('');
+        setLocalStorageWithExpiry('access_token', 'old-token', 60_000);
+        localStorage.setItem('code_verifier', 'new-verifier');
+        window.history.replaceState({}, '', '/?code=new-code');
+        axios.default.post.mockResolvedValueOnce({
+            data: { access_token: 'new-token', token_type: 'Bearer', expires_in: 3600, refresh_token: 'new-refresh' },
+        });
+
+        expect(await Login.getToken()).toEqual(['new-token', true]);
+        expect(window.location.search).toBe('');
+    });
+
+    it('removes a stale callback when an access token exists but the verifier is gone', async () => {
+        const { Login, axios } = await loadFreshLogin('');
+        setLocalStorageWithExpiry('access_token', 'existing-token', 60_000);
+        window.history.replaceState({}, '', '/?code=stale-code&keep=yes');
+
+        expect(await Login.getToken()).toEqual(['existing-token', true]);
+        expect(axios.default.post).not.toHaveBeenCalled();
+        expect(window.location.search).toBe('?keep=yes');
+    });
+
+    it('reports an authorization callback when code_verifier is missing', async () => {
+        const { Login, axios, toast } = await loadFreshLogin('');
         window.history.replaceState({}, '', '/?code=fresh-code');
 
         const [token, authed] = await Login.getToken();
@@ -265,5 +429,6 @@ describe('getToken', () => {
         expect(authed).toBe(false);
         expect(axios.default.post).not.toHaveBeenCalled();
         expect(window.location.search).toBe('');
+        expect(toast.default.error).toHaveBeenCalledWith(strings.auth.signInFailed);
     });
 });
