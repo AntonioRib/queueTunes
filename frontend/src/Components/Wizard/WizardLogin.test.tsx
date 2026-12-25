@@ -1,7 +1,7 @@
 import { StrictMode } from 'react';
 import { cleanup, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
-import { afterEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('axios', () => {
     const mockAxios = {
@@ -16,6 +16,11 @@ vi.mock('axios', () => {
 vi.mock('./EpisodePickerStep', () => ({
     EpisodePickerStep: () => <div>Episode picker ready</div>,
 }));
+
+beforeEach(() => {
+    vi.stubEnv('VITE_SPOTIFY_CLIENT_ID', 'test-client');
+    vi.stubEnv('VITE_SPOTIFY_AUTH_URL', 'https://accounts.spotify.com/authorize');
+});
 
 afterEach(() => {
     cleanup();
@@ -38,8 +43,6 @@ it('shows the title and explains what logging in lets visitors do', async () => 
 });
 
 it('enters the wizard after a single callback exchange under Strict Mode', async () => {
-    vi.stubEnv('VITE_SPOTIFY_CLIENT_ID', 'test-client');
-    vi.stubEnv('VITE_SPOTIFY_AUTH_URL', 'https://accounts.spotify.com/authorize');
     localStorage.setItem('code_verifier', 'test-verifier');
     window.history.replaceState({}, '', '/?code=test-code');
     const axios = (await import('axios')).default;
