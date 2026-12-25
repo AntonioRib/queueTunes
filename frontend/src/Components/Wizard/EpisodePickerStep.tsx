@@ -5,6 +5,7 @@ import { GetMyShows, SpotifyShow } from '../../Services/GetMyShows';
 import { GetShowsEpisodesBatch } from '../../Services/GetShowsEpisodesBatch';
 import { HIDE_PLAYED_EPISODES } from '../../featureFlags';
 import { strings } from '../../strings';
+import { isLoggedOut } from '../../Utils/Login';
 import { EpisodeList, EpisodeGroup } from './EpisodeList';
 
 /** Props for {@link EpisodePickerStep}. */
@@ -17,7 +18,7 @@ export interface EpisodePickerStepProps {
     onNext: () => void;
 }
 
-const CACHE_KEY = 'wizard_episode_cache_v2';
+export const EPISODE_CACHE_KEY = 'wizard_episode_cache_v2';
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
 interface EpisodeCache {
@@ -31,16 +32,16 @@ interface EpisodeCache {
  */
 const readEpisodeCache = (): EpisodeCache | null => {
     try {
-        const raw = localStorage.getItem(CACHE_KEY);
+        const raw = localStorage.getItem(EPISODE_CACHE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as EpisodeCache;
         if (!Array.isArray(parsed?.episodes) || typeof parsed?.timestamp !== 'number') {
-            localStorage.removeItem(CACHE_KEY);
+            localStorage.removeItem(EPISODE_CACHE_KEY);
             return null;
         }
         return parsed;
     } catch {
-        localStorage.removeItem(CACHE_KEY);
+        localStorage.removeItem(EPISODE_CACHE_KEY);
         return null;
     }
 };
@@ -48,7 +49,7 @@ const readEpisodeCache = (): EpisodeCache | null => {
 const writeEpisodeCache = (episodes: EpisodeWithShow[]): void => {
     try {
         const payload: EpisodeCache = { episodes, timestamp: Date.now() };
-        localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+        if (!isLoggedOut()) localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify(payload));
     } catch {
         // non-fatal
     }
@@ -205,7 +206,7 @@ export function EpisodePickerStep({
     };
 
     const forceRefresh = () => {
-        localStorage.removeItem(CACHE_KEY);
+        localStorage.removeItem(EPISODE_CACHE_KEY);
         fetchEpisodes(true);
     };
 

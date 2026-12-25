@@ -1,8 +1,19 @@
 import { strings } from '../../strings';
 
-export function Title({ compact = false }: { compact?: boolean }) {
+export function Title({ compact = false, onLogout }: { compact?: boolean; onLogout?: () => void }) {
     return (
         <header className={`w-full text-center ${compact ? 'mb-4 sm:mb-5' : 'mb-5 sm:mb-6'}`}>
+            {onLogout && (
+                <div className="h-11">
+                    <button
+                        type="button"
+                        onClick={onLogout}
+                        className="absolute right-5 top-3 min-h-[44px] px-3 text-sm text-zinc-400 hover:text-white focus-visible:outline focus-visible:outline-2 focus-visible:outline-green-400"
+                    >
+                        {strings.auth.logout}
+                    </button>
+                </div>
+            )}
             <p className={`font-semibold tracking-wide text-green-400 ${compact ? 'text-xs sm:text-sm' : 'text-sm sm:text-base'}`}>
                 {strings.title.overline}
             </p>

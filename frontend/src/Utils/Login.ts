@@ -29,8 +29,11 @@ const SCOPES = [
 ];
 
 let pendingCodeExchange: { code: string; promise: Promise<string | null> } | null = null;
+let authGeneration = 0;
+let loggedOut = false;
 
 export const logInWithSpotify = async (customRedirectUri?: string) => {
+    loggedOut = false;
     let codeVerifier = localStorage.getItem('code_verifier');
 
     if (!codeVerifier) {
@@ -59,6 +62,7 @@ export const logInWithSpotify = async (customRedirectUri?: string) => {
 };
 
 export const getToken = async () => {
+    const generation = authGeneration;
     const token = getFromLocalStorageWithExpiry('access_token');
     const code = new URLSearchParams(window.location.search).get('code');
     if (token && code && !localStorage.getItem('code_verifier')) {
@@ -76,6 +80,7 @@ export const getToken = async () => {
             void promise.then(clearPending, clearPending);
         }
         const exchanged = await pendingCodeExchange.promise;
+        if (generation !== authGeneration) return [null, false];
         if (exchanged) return [exchanged, true];
         const existingToken = getFromLocalStorageWithExpiry('access_token');
         if (existingToken) return [existingToken, true];
@@ -86,6 +91,7 @@ export const getToken = async () => {
         const refreshToken = localStorage.getItem('refresh_token');
         if (refreshToken) {
             const refreshed = await refreshAccessToken(refreshToken);
+            if (generation !== authGeneration) return [null, false];
             if (refreshed) return [refreshed, true];
         }
     }
@@ -104,6 +110,7 @@ export const getToken = async () => {
 };
 
 const requestToken = async (code: string): Promise<string | null> => {
+    const generation = authGeneration;
     const code_verifier = localStorage.getItem('code_verifier');
     const effectiveRedirectUri =
         localStorage.getItem('oauth_redirect_uri') || resolveRedirectUri();
@@ -137,6 +144,7 @@ const requestToken = async (code: string): Promise<string | null> => {
             },
         });
 
+        if (generation !== authGeneration) return null;
         if (response.access_token) {
             // Store with 5min buffer so we refresh before Spotify actually expires it
             setLocalStorageWithExpiry('access_token', response.access_token, (response.expires_in - 300) * 1000);
@@ -151,6 +159,7 @@ const requestToken = async (code: string): Promise<string | null> => {
         cleanCodeFromUrl();
         return null;
     } catch (error) {
+        if (generation !== authGeneration) return null;
         cleanCodeFromUrl();
         if (isInvalidGrantError(error)) {
             localStorage.removeItem('code_verifier');
@@ -179,12 +188,15 @@ export const cleanCodeFromUrl = (): void => {
 
 let sessionExpiredHandled = false;
 const handleInvalidGrant = () => {
-    if (sessionExpiredHandled) return;
+    if (sessionExpiredHandled || loggedOut) return;
     sessionExpiredHandled = true;
+    const generation = authGeneration;
     toast.error(strings.auth.sessionExpired);
     cleanTokens();
     // Give the toast a moment to render before redirecting away
-    setTimeout(() => { logInWithSpotify(); }, 800);
+    setTimeout(() => {
+        if (generation === authGeneration && !loggedOut) void logInWithSpotify();
+    }, 800);
 };
 
 const isInvalidGrantError = (error: unknown): boolean => {
@@ -195,6 +207,7 @@ const isInvalidGrantError = (error: unknown): boolean => {
 };
 
 const refreshAccessToken = async (refreshToken: string): Promise<string | null> => {
+    const generation = authGeneration;
     try {
         const body = {
             client_id,
@@ -213,6 +226,7 @@ const refreshAccessToken = async (refreshToken: string): Promise<string | null> 
             },
         });
 
+        if (generation !== authGeneration) return null;
         if (response.access_token) {
             // Store with 5min buffer so we refresh before Spotify actually expires it
             setLocalStorageWithExpiry('access_token', response.access_token, (response.expires_in - 300) * 1000);
@@ -224,6 +238,7 @@ const refreshAccessToken = async (refreshToken: string): Promise<string | null> 
         }
         return null;
     } catch (error) {
+        if (generation !== authGeneration) return null;
         // Only drop the refresh_token + force re-login when Spotify says it's actually invalid.
         // Network blips and 5xx errors leave the token in place so the next attempt can retry.
         if (isInvalidGrantError(error)) {
@@ -238,14 +253,27 @@ export const cleanTokens = () => {
     localStorage.removeItem('refresh_token');
     localStorage.removeItem('public_access_token');
     localStorage.removeItem('code_verifier');
+    localStorage.removeItem('oauth_redirect_uri');
     delete axios.defaults.headers.common['Authorization'];
 };
+
+/** End the local QueueTunes session without affecting Spotify playback. */
+export const logOut = (): void => {
+    loggedOut = true;
+    authGeneration += 1;
+    cleanTokens();
+    cleanCodeFromUrl();
+};
+
+/** Whether this page has explicitly ended its QueueTunes session. */
+export const isLoggedOut = (): boolean => loggedOut;
 
 /**
  * Returns a valid access token, refreshing if expired.
  * Use this in services instead of reading localStorage directly.
  */
 export const getValidAccessToken = async (): Promise<string | null> => {
+    if (loggedOut) return null;
     const token = getFromLocalStorageWithExpiry('access_token');
     if (token) return token;
 
@@ -263,6 +291,8 @@ let refreshPromise: Promise<string | null> | null = null;
 axios.interceptors.response.use(
     (response) => response,
     async (error) => {
+        const generation = authGeneration;
+        if (loggedOut) return Promise.reject(error);
         const originalRequest = error.config;
         if (
             error.response?.status === 401 &&
@@ -279,6 +309,7 @@ axios.interceptors.response.use(
             }
 
             const newToken = await refreshPromise;
+            if (generation !== authGeneration || loggedOut) return Promise.reject(error);
             if (newToken) {
                 originalRequest.headers['Authorization'] = `Bearer ${newToken}`;
                 return axios(originalRequest);

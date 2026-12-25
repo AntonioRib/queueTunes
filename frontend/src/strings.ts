@@ -14,6 +14,7 @@ export const strings = {
         wordmark: 'QueueTunes',
     },
     auth: {
+        logout: 'Log out',
         signInFailed: 'Sign-in failed. Check your connection and try again.',
         sessionExpired: 'Session expired, please sign in again.',
     },

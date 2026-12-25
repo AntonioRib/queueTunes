@@ -4,6 +4,8 @@ Mix Spotify podcast episodes with music: pick episodes, choose saved songs or a 
 
 [Open the app](https://happy-ground-0d8a70103.4.azurestaticapps.net/) — available to anyone with Spotify Premium. Sign in and connect a Spotify device to play.
 
+Use **Log out** in the header to end your QueueTunes session on this browser. Spotify playback continues, and your Spotify browser session remains signed in.
+
 ## Run locally
 
 Requires Node.js 22.13 or later within the 22.x series and your own Spotify Developer app.

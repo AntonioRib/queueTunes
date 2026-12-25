@@ -24,6 +24,7 @@ vi.mock('axios', () => {
     const isAxiosError = vi.fn();
     const mockAxios = {
         post,
+        get: vi.fn(),
         defaults: { headers: { common: {} as Record<string, string> } },
         interceptors: { response: { use } },
         isAxiosError,
@@ -198,6 +199,89 @@ describe('cleanTokens', () => {
         expect(localStorage.getItem('public_access_token')).toBeNull();
         expect(localStorage.getItem('code_verifier')).toBeNull();
         expect(axios.default.defaults.headers.common['Authorization']).toBeUndefined();
+    });
+});
+
+describe('logOut', () => {
+    it('clears authentication and OAuth callback data without removing preferences', async () => {
+        const { Login, axios } = await loadFreshLogin('');
+        for (const key of ['access_token', 'refresh_token', 'public_access_token', 'code_verifier', 'oauth_redirect_uri']) {
+            localStorage.setItem(key, 'value');
+        }
+        localStorage.setItem('wizard_lookback_days', '7');
+        axios.default.defaults.headers.common.Authorization = 'Bearer token';
+        window.history.replaceState({}, '', '/?code=old&state=old&keep=yes');
+
+        Login.logOut();
+
+        for (const key of ['access_token', 'refresh_token', 'public_access_token', 'code_verifier', 'oauth_redirect_uri']) {
+            expect(localStorage.getItem(key)).toBeNull();
+        }
+        expect(localStorage.getItem('wizard_lookback_days')).toBe('7');
+        expect(axios.default.defaults.headers.common.Authorization).toBeUndefined();
+        expect(window.location.search).toBe('?keep=yes');
+    });
+
+    it('does not restore credentials when a refresh completes after logout', async () => {
+        const { Login, axios } = await loadFreshLogin('');
+        localStorage.setItem('refresh_token', 'refresh');
+        let resolve!: (value: unknown) => void;
+        axios.default.post.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+
+        const pending = Login.getValidAccessToken();
+        Login.logOut();
+        resolve({ data: { access_token: 'late', refresh_token: 'late-refresh', expires_in: 3600 } });
+
+        expect(await pending).toBeNull();
+        expect(localStorage.getItem('access_token')).toBeNull();
+        expect(localStorage.getItem('refresh_token')).toBeNull();
+        expect(axios.default.defaults.headers.common.Authorization).toBeUndefined();
+    });
+
+    it('does not restore credentials when a code exchange completes after logout', async () => {
+        const { Login, axios } = await loadFreshLogin('');
+        localStorage.setItem('code_verifier', 'verifier');
+        window.history.replaceState({}, '', '/?code=abc');
+        let resolve!: (value: unknown) => void;
+        axios.default.post.mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+
+        const pending = Login.getToken();
+        Login.logOut();
+        resolve({ data: { access_token: 'late', refresh_token: 'late-refresh', expires_in: 3600 } });
+
+        expect(await pending).toEqual([null, false]);
+        expect(localStorage.getItem('access_token')).toBeNull();
+        expect(localStorage.getItem('refresh_token')).toBeNull();
+    });
+
+    it('rejects a late 401 without triggering session-expired handling', async () => {
+        const { Login, toast } = await loadFreshLogin('');
+        const axios = (await import('axios')).default;
+        const rejected = vi.mocked(axios.interceptors.response.use).mock.calls.at(-1)?.[1];
+        expect(rejected).toBeDefined();
+        Login.logOut();
+
+        const error = { response: { status: 401 }, config: { url: '/me' } };
+        await expect(rejected!(error)).rejects.toBe(error);
+        expect(toast.default.error).not.toHaveBeenCalled();
+    });
+
+    it('does not continue loading or cache followed shows after logout', async () => {
+        const { Login } = await loadFreshLogin('');
+        const axios = (await import('axios')).default;
+        const { GetMyShows } = await import('../Services/GetMyShows');
+        setLocalStorageWithExpiry('access_token', 'token', 60_000);
+        let resolve!: (value: unknown) => void;
+        vi.mocked(axios.get).mockImplementationOnce(() => new Promise(r => { resolve = r; }));
+
+        const pending = GetMyShows();
+        await vi.waitFor(() => expect(axios.get).toHaveBeenCalledTimes(1));
+        Login.logOut();
+        resolve({ data: { items: [], total: 1, next: 'https://api.spotify.com/next' } });
+
+        await pending;
+        expect(axios.get).toHaveBeenCalledTimes(1);
+        expect(localStorage.getItem('quick_queue_my_shows_cache_v1')).toBeNull();
     });
 });
 

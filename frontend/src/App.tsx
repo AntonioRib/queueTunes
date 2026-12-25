@@ -4,7 +4,7 @@ import { Wizard } from './Components/Wizard/Wizard';
 
 function App() {
   return (
-    <div className="min-h-screen bg-black flex flex-col items-center justify-center text-white py-10 px-5">
+    <div className="relative min-h-screen bg-black flex flex-col items-center justify-center text-white py-10 px-5">
       <Toaster
         position='top-right'
         toastOptions={{

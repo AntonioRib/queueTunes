@@ -1,11 +1,12 @@
 import { StrictMode } from 'react';
-import { cleanup, render, screen, waitFor } from '@testing-library/react';
+import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 
 vi.mock('axios', () => {
     const mockAxios = {
         post: vi.fn(),
+        put: vi.fn(),
         defaults: { headers: { common: {} } },
         interceptors: { response: { use: vi.fn() } },
         isAxiosError: vi.fn(),
@@ -14,6 +15,7 @@ vi.mock('axios', () => {
 });
 
 vi.mock('./EpisodePickerStep', () => ({
+    EPISODE_CACHE_KEY: 'wizard_episode_cache_v2',
     EpisodePickerStep: () => <div>Episode picker ready</div>,
 }));
 
@@ -40,6 +42,7 @@ it('shows the title and explains what logging in lets visitors do', async () => 
     expect(screen.getByRole('heading', { level: 1, name: 'QueueTunes' })).toBeInTheDocument();
     expect(screen.getByText('Your podcasts. Your songs. Your mix.')).toBeInTheDocument();
     expect(prompt.nextElementSibling).toBe(button);
+    expect(screen.queryByRole('button', { name: 'Log out' })).not.toBeInTheDocument();
 });
 
 it('enters the wizard after a single callback exchange under Strict Mode', async () => {
@@ -63,4 +66,34 @@ it('enters the wizard after a single callback exchange under Strict Mode', async
     expect(screen.getByText('Your podcasts. Your songs. Your mix.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log in with Spotify' })).not.toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledTimes(1);
+});
+
+it('logs out from the header, clears account data and preserves preferences', async () => {
+    vi.stubEnv('VITE_SPOTIFY_CLIENT_ID', 'test-client');
+    vi.stubEnv('VITE_SPOTIFY_AUTH_URL', 'https://accounts.spotify.com/authorize');
+    localStorage.setItem('access_token', JSON.stringify({ value: 'token', expiry: Date.now() + 60000 }));
+    localStorage.setItem('refresh_token', 'refresh');
+    localStorage.setItem('quick_queue_my_shows_cache_v1', 'shows');
+    localStorage.setItem('wizard_episode_cache_v2', 'episodes');
+    localStorage.setItem('wizard_lookback_days', '7');
+    localStorage.setItem('wizard_seen_replace_warning', '1');
+    localStorage.setItem('wizard_last_play_signature', '{"at":123}');
+    const { default: App } = await import('../../App');
+
+    render(<BrowserRouter><App /></BrowserRouter>);
+    await screen.findByText('Episode picker ready');
+    const logout = screen.getByRole('button', { name: 'Log out' });
+    expect(logout.closest('header')).not.toBeNull();
+    fireEvent.click(logout);
+
+    expect(await screen.findByRole('button', { name: 'Log in with Spotify' })).toBeInTheDocument();
+    expect(localStorage.getItem('access_token')).toBeNull();
+    expect(localStorage.getItem('refresh_token')).toBeNull();
+    expect(localStorage.getItem('quick_queue_my_shows_cache_v1')).toBeNull();
+    expect(localStorage.getItem('wizard_episode_cache_v2')).toBeNull();
+    expect(localStorage.getItem('wizard_lookback_days')).toBe('7');
+    expect(localStorage.getItem('wizard_seen_replace_warning')).toBe('1');
+    expect(localStorage.getItem('wizard_last_play_signature')).toBe('{"at":123}');
+    const axios = (await import('axios')).default;
+    expect(axios.put).not.toHaveBeenCalled();
 });

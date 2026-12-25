@@ -3,7 +3,7 @@ import toast from 'react-hot-toast';
 import { useLocation } from 'react-router-dom';
 import { EpisodeWithShow, LookbackDays } from '../../Models/EpisodeWithShow';
 import { SpotifyTrack } from '../../Models/SpotifyTrack';
-import { getToken, logInWithSpotify } from '../../Utils/Login';
+import { getToken, logInWithSpotify, logOut } from '../../Utils/Login';
 import { buildMerge, fisherYates } from '../../Utils/buildMerge';
 import { readLastPlay, writeLastPlay } from '../../Utils/playSignature';
 import { PlayUris } from '../../Services/PlayUris';
@@ -12,10 +12,11 @@ import { GetPlaylistInfo } from '../../Services/GetPlaylistInfo';
 import { GetPlaylistIdFromUrl } from '../../Utils/GetPlaylistIdFromUrl';
 import { GetAvailableDevices, SpotifyDevice } from '../../Services/GetAvailableDevices';
 import { TransferPlayback } from '../../Services/TransferPlayback';
+import { MY_SHOWS_CACHE_KEY } from '../../Services/GetMyShows';
 import { ENABLE_DEVICE_PICKER } from '../../featureFlags';
 import { strings } from '../../strings';
 import { Title } from '../Title/Title';
-import { EpisodePickerStep } from './EpisodePickerStep';
+import { EPISODE_CACHE_KEY, EpisodePickerStep } from './EpisodePickerStep';
 import { SongSourceStep, SongSource } from './SongSourceStep';
 import { PlayNowConfirm, SEEN_REPLACE_WARNING_KEY } from './PlayNowConfirm';
 import { BuildingState } from './BuildingState';
@@ -73,6 +74,7 @@ export function Wizard() {
 
     const playCooldownRef = useRef<number>(0);
     const abortRef = useRef<AbortController | null>(null);
+    const loggedOutRef = useRef(false);
 
     useEffect(() => {
         let active = true;
@@ -138,6 +140,7 @@ export function Wizard() {
     };
 
     const doPlay = async (deviceId?: string): Promise<void> => {
+        if (loggedOutRef.current) return;
         const episodes = resolvedEpisodes.filter(ep => selectedIds.has(ep.id));
         if (episodes.length === 0) {
             toast.error(strings.wizard.pickEpisodeFirst);
@@ -222,6 +225,7 @@ export function Wizard() {
 
     const ensureDeviceThenPlay = async (): Promise<void> => {
         const devices = await GetAvailableDevices();
+        if (loggedOutRef.current) return;
         const active = devices.find(d => d.is_active);
         if (active) {
             await doPlay();
@@ -240,12 +244,14 @@ export function Wizard() {
     const handleDevicePick = async (deviceId: string): Promise<void> => {
         setDevicePicker(null);
         const ok = await TransferPlayback(deviceId);
+        if (loggedOutRef.current) return;
         if (!ok) {
             playCooldownRef.current = 0;
             toast.error(strings.wizard.deviceActivateFailedToast);
             return;
         }
         await new Promise(r => setTimeout(r, 1000));
+        if (loggedOutRef.current) return;
         await doPlay(deviceId);
     };
 
@@ -264,6 +270,16 @@ export function Wizard() {
         setSelectedIds(new Set());
         setLastPlayed(null);
         setStep('pick-episodes');
+    };
+
+    const handleLogout = (): void => {
+        loggedOutRef.current = true;
+        abortRef.current?.abort();
+        logOut();
+        localStorage.removeItem(MY_SHOWS_CACHE_KEY);
+        localStorage.removeItem(EPISODE_CACHE_KEY);
+        setIsLoggedIn(false);
+        window.location.reload();
     };
 
     if (isLoggedIn === null) return <Title compact />;
@@ -289,7 +305,7 @@ export function Wizard() {
 
     return (
         <>
-            <Title compact />
+            <Title compact onLogout={handleLogout} />
             {step === 'pick-episodes' && (
                 <EpisodePickerStep
                     lookbackDays={lookbackDays}

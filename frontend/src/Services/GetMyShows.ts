@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getValidAccessToken } from '../Utils/Login';
+import { getValidAccessToken, isLoggedOut } from '../Utils/Login';
 import { spotifyUrl } from '../config/endpoints';
 import { USE_MY_SHOWS_CACHE } from '../featureFlags';
 
@@ -21,7 +21,7 @@ interface SavedShowsResponse {
     next: string | null;
 }
 
-const CACHE_KEY = 'quick_queue_my_shows_cache_v1';
+export const MY_SHOWS_CACHE_KEY = 'quick_queue_my_shows_cache_v1';
 const CACHE_TTL_MS = 6 * 60 * 60 * 1000;
 
 interface CachedShows {
@@ -31,7 +31,7 @@ interface CachedShows {
 
 const readCache = (): CachedShows | null => {
     try {
-        const raw = localStorage.getItem(CACHE_KEY);
+        const raw = localStorage.getItem(MY_SHOWS_CACHE_KEY);
         if (!raw) return null;
         const parsed = JSON.parse(raw) as CachedShows;
         if (!parsed || !Array.isArray(parsed.shows)) return null;
@@ -44,7 +44,7 @@ const readCache = (): CachedShows | null => {
 const writeCache = (shows: SpotifyShow[]): void => {
     try {
         const payload: CachedShows = { shows, fetchedAt: Date.now() };
-        localStorage.setItem(CACHE_KEY, JSON.stringify(payload));
+        if (!isLoggedOut()) localStorage.setItem(MY_SHOWS_CACHE_KEY, JSON.stringify(payload));
     } catch {
         // localStorage may be unavailable or full; non-fatal.
     }
@@ -53,6 +53,7 @@ const writeCache = (shows: SpotifyShow[]): void => {
 const fetchAllShows = async (): Promise<SpotifyShow[]> => {
     const url = spotifyUrl('/me/shows');
     const token = await getValidAccessToken();
+    if (isLoggedOut()) return [];
     const allShows: SpotifyShow[] = [];
     let offset = 0;
     const limit = 50;
@@ -62,6 +63,7 @@ const fetchAllShows = async (): Promise<SpotifyShow[]> => {
             headers: { Authorization: `Bearer ${token}` },
             params: { limit, offset },
         });
+        if (isLoggedOut()) return [];
         allShows.push(...response.data.items.map(item => item.show));
         if (!response.data.next) break;
         offset += limit;
