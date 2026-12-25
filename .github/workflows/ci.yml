@@ -22,6 +22,16 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
+  infrastructure:
+    name: Infrastructure (Bicep validation)
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v5
+      - name: Compile infrastructure and production parameters
+        run: |
+          az bicep build --file infra/main.bicep --stdout > /dev/null
+          az bicep build-params --file infra/production.bicepparam --stdout > /dev/null
+
   frontend:
     name: Frontend (lint + build)
     runs-on: ubuntu-latest

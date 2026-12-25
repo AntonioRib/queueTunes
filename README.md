@@ -19,6 +19,13 @@ Fill in the configuration, then run `npm start` in each directory in separate te
 
 Built with React, TypeScript, Vite, Tailwind, and Express. See [setup, checks, and limitations](docs/runbook.md).
 
+## Infrastructure
+
+[Azure Bicep configuration](infra/README.md) models existing resources and
+the staged `queuetun.es` domain setup. CI compiles the Bicep files;
+infrastructure is deployed locally after a reviewed what-if. See the
+adoption boundaries and cutover steps before applying.
+
 ## License
 
 [ISC](LICENSE). Third-party notices: [frontend](frontend/public/third-party-notices.txt) · [backend](backend/THIRD_PARTY_NOTICES.txt).
