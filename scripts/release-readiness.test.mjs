@@ -15,8 +15,30 @@ const trustedRun = {
   head_repository: { full_name: repository },
 };
 
-for (const name of ['frontend', 'backend']) {
-  const workflow = read(`.github/workflows/deploy-${name}.yml`);
+test('Azure-linked frontend workflow retains its configured name and path', () => {
+  const path = '.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml';
+  assert.equal(existsSync(new URL(`../${path}`, import.meta.url)), true);
+  assert.match(read(path), /^name: Azure Static Web Apps CI\/CD$/m);
+  assert.equal(existsSync(new URL('../.github/workflows/deploy-frontend.yml', import.meta.url)), false);
+});
+
+test('frontend-only deployment omits unused API build configuration', () => {
+  const workflow = read('.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml');
+  assert.doesNotMatch(workflow, /^\s+(?:api_location|skip_api_build):/m);
+});
+
+test('workflows do not use Node 20 checkout or setup-node actions', () => {
+  for (const name of ['ci', 'azure-static-web-apps-happy-ground-0d8a70103', 'deploy-backend']) {
+    const workflow = read(`.github/workflows/${name}.yml`);
+    assert.doesNotMatch(workflow, /uses:\s*actions\/(?:checkout|setup-node)@v[1-4](?:\D|$)/);
+  }
+});
+
+for (const [name, filename] of [
+  ['frontend', 'azure-static-web-apps-happy-ground-0d8a70103'],
+  ['backend', 'deploy-backend'],
+]) {
+  const workflow = read(`.github/workflows/${filename}.yml`);
   const condition = workflow.match(/^    if: >-\n((?: {6}.*\n)+)/m)?.[1].trim();
   test(`${name} deploy permits only trusted successful main pushes`, () => {
     assert.ok(condition);

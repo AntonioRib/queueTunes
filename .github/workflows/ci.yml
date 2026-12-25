@@ -1,7 +1,7 @@
 # Pre-deploy verification for both frontend and backend.
 # Runs on every push to main and every PR.
 # Deploy workflows are gated on this workflow succeeding (see workflow_run
-# triggers in deploy-frontend.yml and deploy-backend.yml).
+# triggers in azure-static-web-apps-happy-ground-0d8a70103.yml and deploy-backend.yml).
 #
 # Uses placeholder VITE_* env vars so the build passes without needing
 # access to the production deploy variables — those live only in the
@@ -29,8 +29,8 @@ jobs:
       run:
         working-directory: frontend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22.x"
           cache: npm
@@ -57,8 +57,8 @@ jobs:
       run:
         working-directory: backend
     steps:
-      - uses: actions/checkout@v4
-      - uses: actions/setup-node@v4
+      - uses: actions/checkout@v5
+      - uses: actions/setup-node@v5
         with:
           node-version: "22.x"
           cache: npm

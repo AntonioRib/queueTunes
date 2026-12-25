@@ -1,5 +1,5 @@
 # Deploy only the exact main-branch push that passed CI, never a PR run.
-name: Deploy frontend
+name: Azure Static Web Apps CI/CD
 
 on:
   workflow_run:
@@ -24,11 +24,11 @@ jobs:
     runs-on: ubuntu-latest
     environment: Production
     steps:
-      - uses: actions/checkout@v4
+      - uses: actions/checkout@v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v4
+      - uses: actions/setup-node@v5
         with:
           node-version: "22.x"
           cache: npm
@@ -52,4 +52,3 @@ jobs:
           app_location: frontend/build
           output_location: ""
           skip_app_build: true
-          skip_api_build: true
