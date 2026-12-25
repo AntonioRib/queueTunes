@@ -24,6 +24,19 @@ afterEach(() => {
     vi.unstubAllEnvs();
 });
 
+it('shows the title and explains what logging in lets visitors do', async () => {
+    const { default: App } = await import('../../App');
+
+    render(<BrowserRouter><App /></BrowserRouter>);
+
+    const button = await screen.findByRole('button', { name: 'Log in with Spotify' });
+    const prompt = screen.getByText('Connect Spotify to choose podcasts and songs, then play your mix.');
+
+    expect(screen.getByRole('heading', { level: 1, name: 'QueueTunes' })).toBeInTheDocument();
+    expect(screen.getByText('Your podcasts. Your songs. Your mix.')).toBeInTheDocument();
+    expect(prompt.nextElementSibling).toBe(button);
+});
+
 it('enters the wizard after a single callback exchange under Strict Mode', async () => {
     vi.stubEnv('VITE_SPOTIFY_CLIENT_ID', 'test-client');
     vi.stubEnv('VITE_SPOTIFY_AUTH_URL', 'https://accounts.spotify.com/authorize');
@@ -34,15 +47,17 @@ it('enters the wizard after a single callback exchange under Strict Mode', async
     vi.mocked(axios.post).mockImplementationOnce(() => new Promise(resolve => {
         resolveExchange = resolve;
     }));
-    const { Wizard } = await import('./Wizard');
+    const { default: App } = await import('../../App');
 
-    render(<StrictMode><BrowserRouter><Wizard /></BrowserRouter></StrictMode>);
+    render(<StrictMode><BrowserRouter><App /></BrowserRouter></StrictMode>);
     await waitFor(() => expect(axios.post).toHaveBeenCalledTimes(1));
     resolveExchange({
         data: { access_token: 'test-token', token_type: 'Bearer', expires_in: 3600, refresh_token: 'test-refresh' },
     });
 
     expect(await screen.findByText('Episode picker ready')).toBeInTheDocument();
+    expect(screen.getByRole('heading', { level: 1, name: 'QueueTunes' })).toBeInTheDocument();
+    expect(screen.getByText('Your podcasts. Your songs. Your mix.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log in with Spotify' })).not.toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledTimes(1);
 });

@@ -9,12 +9,16 @@
  * See `AGENTS.md` for coding conventions.
  */
 export const strings = {
+    title: {
+        overline: 'Your podcasts. Your songs. Your mix.',
+        wordmark: 'QueueTunes',
+    },
     auth: {
         signInFailed: 'Sign-in failed. Check your connection and try again.',
         sessionExpired: 'Session expired, please sign in again.',
     },
     wizard: {
-        loginPrompt: 'Log in with Spotify to pick episodes and interleave them with music.',
+        loginPrompt: 'Connect Spotify to choose podcasts and songs, then play your mix.',
         loginButton: 'Log in with Spotify',
         replaceWarningToast: 'No active Spotify device. Open Spotify and play something first.',
         pickEpisodeFirst: 'Pick at least one episode first.',

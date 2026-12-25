@@ -14,6 +14,7 @@ import { GetAvailableDevices, SpotifyDevice } from '../../Services/GetAvailableD
 import { TransferPlayback } from '../../Services/TransferPlayback';
 import { ENABLE_DEVICE_PICKER } from '../../featureFlags';
 import { strings } from '../../strings';
+import { Title } from '../Title/Title';
 import { EpisodePickerStep } from './EpisodePickerStep';
 import { SongSourceStep, SongSource } from './SongSourceStep';
 import { PlayNowConfirm, SEEN_REPLACE_WARNING_KEY } from './PlayNowConfirm';
@@ -265,26 +266,30 @@ export function Wizard() {
         setStep('pick-episodes');
     };
 
-    if (isLoggedIn === null) return null;
+    if (isLoggedIn === null) return <Title compact />;
 
     if (!isLoggedIn) {
         return (
-            <div className="flex w-full max-w-md flex-col items-center gap-6 py-10">
-                <p className="text-center text-zinc-400">
-                    {strings.wizard.loginPrompt}
-                </p>
-                <button
-                    onClick={() => logInWithSpotify()}
-                    className="min-h-[44px] rounded-full bg-green-500 px-6 py-3 font-semibold text-black transition-colors hover:bg-green-400"
-                >
-                    {strings.wizard.loginButton}
-                </button>
-            </div>
+            <>
+                <Title />
+                <div className="flex w-full max-w-xl flex-col items-center gap-4">
+                    <p className="text-center text-zinc-400 [text-wrap:balance]">
+                        {strings.wizard.loginPrompt}
+                    </p>
+                    <button
+                        onClick={() => logInWithSpotify()}
+                        className="min-h-[44px] rounded-full bg-green-500 px-6 py-3 font-semibold text-black transition-colors hover:bg-green-400"
+                    >
+                        {strings.wizard.loginButton}
+                    </button>
+                </div>
+            </>
         );
     }
 
     return (
         <>
+            <Title compact />
             {step === 'pick-episodes' && (
                 <EpisodePickerStep
                     lookbackDays={lookbackDays}
