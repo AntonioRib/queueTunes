@@ -6,7 +6,7 @@ Mix Spotify podcast episodes with music: pick episodes, choose saved songs or a 
 
 ## Run locally
 
-Requires Node.js 22 and your own Spotify Developer app.
+Requires Node.js 22.13 or later within the 22.x series and your own Spotify Developer app.
 
 ```bash
 npm --prefix frontend ci

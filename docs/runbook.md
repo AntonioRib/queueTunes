@@ -2,7 +2,7 @@
 
 ## Configuration
 
-Follow the [README](../README.md) setup using Node.js 22 (`nvm use`).
+Follow the [README](../README.md) setup using Node.js 22.13 or later within the 22.x series (`nvm install 22`, then `nvm use`).
 
 | File | Settings |
 | --- | --- |

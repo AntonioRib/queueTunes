@@ -71,11 +71,11 @@ test('only the original SVG icon is referenced and distributed', () => {
 
 test('license and runtime declarations are consistent', () => {
   assert.match(read('LICENSE'), /^ISC License/);
-  for (const project of ['frontend', 'backend']) {
+  for (const [project, nodeRange] of [['frontend', '^22.13.0'], ['backend', '22.x']]) {
     const pkg = JSON.parse(read(`${project}/package.json`));
     const lock = JSON.parse(read(`${project}/package-lock.json`));
     assert.equal(pkg.license, 'ISC');
-    assert.equal(pkg.engines.node, '22.x');
+    assert.equal(pkg.engines.node, nodeRange);
     assert.deepEqual(lock.packages[''].engines, pkg.engines);
     assert.deepEqual(lock.packages[''].dependencies, pkg.dependencies);
   }
