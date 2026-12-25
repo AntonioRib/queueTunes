@@ -59,6 +59,13 @@ test('workflows do not use Node 20 checkout or setup-node actions', () => {
   }
 });
 
+test('backend deployment avoids actions that declare the deprecated Node 20 runtime', () => {
+  const workflow = read('.github/workflows/deploy-backend.yml');
+  assert.doesNotMatch(workflow, /uses:\s*actions\/upload-artifact@v[1-5](?:\D|$)/);
+  assert.doesNotMatch(workflow, /uses:\s*actions\/download-artifact@v[1-5](?:\D|$)/);
+  assert.doesNotMatch(workflow, /uses:\s*azure\/login@v[1-2](?:\D|$)/i);
+});
+
 for (const [name, filename] of [
   ['frontend', 'azure-static-web-apps-happy-ground-0d8a70103'],
   ['backend', 'deploy-backend'],
