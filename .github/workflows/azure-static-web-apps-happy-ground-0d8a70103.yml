@@ -15,7 +15,7 @@ concurrency:
   cancel-in-progress: false
 
 jobs:
-  build_and_deploy_job:
+  build:
     if: >-
       github.event.workflow_run.conclusion == 'success' &&
       github.event.workflow_run.event == 'push' &&
@@ -23,12 +23,14 @@ jobs:
       github.event.workflow_run.head_repository.full_name == github.repository
     runs-on: ubuntu-latest
     environment: Production
+    outputs:
+      artifact-id: ${{ steps.frontend_artifact.outputs.artifact-id }}
     steps:
-      - uses: actions/checkout@v5
+      - uses: actions/checkout@fbc6f3992d24b796d5a048ff273f7fcc4a7b6c09 # v5
         with:
           ref: ${{ github.event.workflow_run.head_sha }}
           persist-credentials: false
-      - uses: actions/setup-node@v5
+      - uses: actions/setup-node@a0853c24544627f65ddf259abe73b1d18a591444 # v5
         with:
           node-version: "22.x"
           cache: npm
@@ -44,10 +46,38 @@ jobs:
           VITE_SPOTIFY_AUTH_URL: ${{ vars.VITE_SPOTIFY_AUTH_URL }}
           VITE_SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID }}
           VITE_SPOTIFY_REDIRECT_URL: ${{ vars.VITE_SPOTIFY_REDIRECT_URL }}
+      - name: Upload frontend build
+        id: frontend_artifact
+        uses: actions/upload-artifact@b7c566a772e6b6bfb58ed0dc250532a479d7789f # v6
+        with:
+          name: frontend-build-${{ github.run_id }}-${{ github.run_attempt }}
+          path: frontend/build
+          if-no-files-found: error
+
+  deploy:
+    needs: build
+    runs-on: ubuntu-latest
+    environment: Production
+    permissions:
+      id-token: write
+    steps:
+      - name: Download frontend build
+        uses: actions/download-artifact@37930b1c2abaa49bbe596cd826c3c89aef350131 # v7
+        with:
+          artifact-ids: ${{ needs.build.outputs.artifact-id }}
+          path: frontend/build
+          merge-multiple: true
+      - name: Obtain GitHub identity token
+        id: identity
+        uses: actions/github-script@ed597411d8f924073f98dfc5c65a23a2325f34cd # v8
+        with:
+          script: return await core.getIDToken()
+          result-encoding: string
       - name: Deploy prebuilt frontend
-        uses: Azure/static-web-apps-deploy@v1
+        uses: Azure/static-web-apps-deploy@1a947af9992250f3bc2e68ad0754c0b0c11566c9 # v1
         with:
           azure_static_web_apps_api_token: ${{ secrets.AZURE_STATIC_WEB_APPS_API_TOKEN_HAPPY_GROUND_0D8A70103 }}
+          github_id_token: ${{ steps.identity.outputs.result }}
           action: upload
           app_location: frontend/build
           output_location: ""

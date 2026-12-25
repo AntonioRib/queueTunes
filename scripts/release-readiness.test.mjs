@@ -27,6 +27,31 @@ test('frontend-only deployment omits unused API build configuration', () => {
   assert.doesNotMatch(workflow, /^\s+(?:api_location|skip_api_build):/m);
 });
 
+test('frontend identity is limited to a successful build artifact deployment', () => {
+  const workflow = read('.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml');
+  const build = workflow.match(/^  build:\n([\s\S]*?)(?=^  deploy:\n)/m)?.[1];
+  const deploy = workflow.match(/^  deploy:\n([\s\S]*)/m)?.[1];
+  assert.ok(build);
+  assert.ok(deploy);
+  assert.doesNotMatch(build, /id-token:\s*write/);
+  assert.match(build, /artifact-id:\s*\$\{\{\s*steps\.frontend_artifact\.outputs\.artifact-id\s*\}\}/);
+  assert.match(deploy, /^    needs: build$/m);
+  assert.doesNotMatch(deploy, /^    if:/m);
+  assert.match(deploy, /^      id-token: write$/m);
+  assert.doesNotMatch(deploy, /npm\s+(?:ci|install|run)/);
+  assert.match(deploy, /artifact-ids:\s*\$\{\{\s*needs\.build\.outputs\.artifact-id\s*\}\}/);
+  assert.match(deploy, /merge-multiple:\s*true/);
+  assert.match(deploy, /core\.getIDToken\(\)/);
+  assert.match(deploy, /github_id_token:\s*\$\{\{\s*steps\.identity\.outputs\.result\s*\}\}/);
+});
+
+test('frontend deployment actions use immutable commit references', () => {
+  const workflow = read('.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml');
+  const actions = [...workflow.matchAll(/^\s*(?:-\s*)?uses:\s*(\S+)/gm)].map(match => match[1]);
+  assert.ok(actions.length > 0);
+  for (const action of actions) assert.match(action, /^[^@]+@[a-f0-9]{40}$/);
+});
+
 test('workflows do not use Node 20 checkout or setup-node actions', () => {
   for (const name of ['ci', 'azure-static-web-apps-happy-ground-0d8a70103', 'deploy-backend']) {
     const workflow = read(`.github/workflows/${name}.yml`);
