@@ -6,14 +6,15 @@ deployments are manual; application releases retain their CI-gated workflows.
 
 ## Deployment workflow
 
-For this private project, keep infrastructure changes versioned in Git,
+Keep templates and example parameters versioned in Git,
 validate them in CI, and deploy from a locally authenticated Azure CLI.
 There is no infrastructure deployment pipeline or additional pipeline
 identity to configure.
 
-1. Edit the Bicep templates or production parameters.
+1. Edit the Bicep templates or local production parameters. Keep the example
+   in sync with any schema changes.
 2. Compile locally using the commands below. Once the changes are explicitly
-   committed/pushed, GitHub CI also compiles the templates and parameters
+   committed/pushed, GitHub CI also compiles the templates and example
    on pull requests and pushes to `main`.
 3. Select the intended Azure subscription and run validation plus what-if
    locally. CI compilation does not authenticate to Azure, detect live
@@ -23,7 +24,7 @@ identity to configure.
    between review and apply without running what-if again.
 5. Verify the resulting resources and application behavior.
 
-Use `main.bicep` with `production.bicepparam` for the hosting/monitoring/
+Use `main.bicep` with `production.local.bicepparam` for the hosting/monitoring/
 identity baseline, respecting the adoption boundaries below. Use the
 independently deployable domain module for staged DNS and hostname changes.
 The existing application release workflows are unchanged.
@@ -33,11 +34,11 @@ The existing application release workflows are unchanged.
 | Resource | Current configuration |
 | --- | --- |
 | Resource group | `QueueTunes` (must already exist) |
-| App Service plan | `ASP-QueueTunes-a799`, Linux F1/Free, Germany West Central |
+| App Service plan | Existing Linux F1/Free plan, Germany West Central |
 | Backend | `QueueTunesBackend`, HTTPS, `NODE\|18-lts` |
 | Frontend | `QueueTunesFrontend`, Free, West Europe, GitHub deployment authorization |
 | Monitoring | `QueueTunesBackend` Application Insights and `Application Insights Smart Detection` action group |
-| Deployment identity | `QueueTunesBacken-id-92dc`, GitHub `Production` environment federation |
+| Deployment identity | Existing managed identity, GitHub `Production` environment federation |
 | Backend deployment access | Existing Website Contributor assignment, scoped only to the backend |
 | New DNS | `queuetun.es`, public Azure DNS, apex alias and `www` CNAME |
 
@@ -47,7 +48,7 @@ parameters describe **existing-resource adoption**, not a fresh installation.
 The identity's existing principal and assignment IDs must be verified before
 each deployment; do not recreate the identity or apply these IDs elsewhere.
 
-The monitoring workspace in `DefaultResourceGroup-DEWC` is referenced only.
+The external monitoring workspace is referenced only.
 Its lifecycle and other applications are not owned here.
 
 **Frontend adoption is opt-in and currently blocked:** the baseline defaults
@@ -90,18 +91,25 @@ default-domain operation are explicit external configuration steps.
 
 Use an Azure CLI with Bicep typed imports and `.bicepparam` support (the
 initial implementation was checked with CLI 2.92.0 and Bicep 0.50.24).
+For a new checkout, copy `infra/example.bicepparam` to
+`infra/production.local.bicepparam` only if the local file does not exist.
+Replace all placeholders with the existing Azure resource names, full workspace
+resource ID, role assignment GUID and managed identity principal ID. Never deploy
+the example. Keep the real values in private storage; the local file is ignored
+and will not follow a clone. Compiled parameter JSON also contains these values.
+
 Select the intended subscription yourself; never rely on an unrelated
 default account. Run from the repository root:
 
 ```bash
 az account show --query '{subscription:name,state:state}' -o json
 az bicep build --file infra/main.bicep --stdout > /dev/null
-az bicep build-params --file infra/production.bicepparam --stdout > /dev/null
-az deployment group validate -g QueueTunes --parameters infra/production.bicepparam
-az deployment group what-if -g QueueTunes --parameters infra/production.bicepparam
+az bicep build-params --file infra/production.local.bicepparam --stdout > /dev/null
+az deployment group validate -g QueueTunes --parameters infra/production.local.bicepparam
+az deployment group what-if -g QueueTunes --parameters infra/production.local.bicepparam
 ```
 
-CI runs the two compilation commands without credentials. A failure also
+CI compiles `main.bicep` and `example.bicepparam` without credentials. A failure also
 blocks the existing application deployment gate, since it is part of
 `CI - Lint, test, build`. CI never applies infrastructure or logs in to Azure.
 
@@ -122,7 +130,7 @@ Only after explicit approval of the reviewed baseline:
 
 ```bash
 az deployment group create -g QueueTunes --name queuetunes-baseline \
-  --mode Incremental --parameters infra/production.bicepparam
+  --mode Incremental --parameters infra/production.local.bicepparam
 ```
 
 Verify existing identities, runtime, configuration, and application behavior

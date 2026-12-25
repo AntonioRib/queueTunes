@@ -29,3 +29,8 @@ env.js
 backend/scratch
 .hintrc
 frontend/build/
+
+# Azure deployment inputs and generated parameter files
+/infra/*.bicepparam
+!/infra/example.bicepparam
+/infra/*.json

@@ -111,6 +111,15 @@ test('private env files and runtime caches stay ignored; examples remain publish
   }
 });
 
+test('Azure production inputs and compiled parameters stay private', () => {
+  for (const path of ['infra/production.bicepparam', 'infra/production.local.bicepparam', 'infra/production.local.json', 'infra/domain-phase.json']) {
+    execFileSync('git', ['check-ignore', '--quiet', '--no-index', path], { cwd: root });
+  }
+  const example = read('infra/example.bicepparam');
+  assert.ok(!/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/i.test(example), 'Remove Azure IDs from the example');
+  assert.equal(spawnSync('git', ['check-ignore', '--quiet', '--no-index', 'infra/example.bicepparam'], { cwd: root }).status, 1);
+});
+
 test('only the original SVG icon is referenced and distributed', () => {
   assert.match(read('frontend/index.html'), /href="\/favicon\.svg"/);
   assert.match(read('frontend/public/favicon.svg'), /<svg /);

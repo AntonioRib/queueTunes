@@ -27,10 +27,10 @@ jobs:
     runs-on: ubuntu-latest
     steps:
       - uses: actions/checkout@v5
-      - name: Compile infrastructure and production parameters
+      - name: Compile infrastructure and example parameters
         run: |
           az bicep build --file infra/main.bicep --stdout > /dev/null
-          az bicep build-params --file infra/production.bicepparam --stdout > /dev/null
+          az bicep build-params --file infra/example.bicepparam --stdout > /dev/null
 
   frontend:
     name: Frontend (lint + build)
