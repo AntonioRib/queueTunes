@@ -51,11 +51,11 @@ For 403 errors, check app access and Premium; for 429, respect `Retry-After`; fo
 ## Deployment
 
 Azure infrastructure is modeled in [infra/](../infra/README.md), including
-DNS/custom-domain setup for `queuetun.es`. Bicep compilation runs in
+DNS and custom-domain configuration. Bicep compilation runs in
 CI on pull requests and main pushes. Infrastructure deployments use the
 local Azure CLI after validation and a reviewed what-if; there is no
 infrastructure deployment pipeline. Frontend resource adoption is opt-in pending deployment-policy
-preservation; application settings/secrets and external IONOS/Spotify
+preservation; application settings/secrets and external registrar/Spotify
 configuration remain explicit manual boundaries. The live backend uses Node 24.
 
 Workflows target Azure Static Web Apps and App Service using your own resources and credentials. Automatic deployments require successful main-branch push CI and use its exact commit; PR previews are disabled. Manual backend deployment is main-only. Frontend output is `frontend/build/`.

@@ -7,11 +7,10 @@ application code. Application releases use the CI-gated GitHub workflows.
 
 | Resource | Configuration |
 | --- | --- |
-| Resource group | Existing `QueueTunes` group |
-| Backend | Linux App Service `QueueTunesBackend`, Node 24, Free plan |
-| Frontend | Static Web App `QueueTunesFrontend`, Free plan |
-| Domain | `queuetun.es`; `www` and the Azure hostname redirect to it |
-| DNS | Azure DNS apex alias and `www` CNAME; domain registered with IONOS |
+| Backend | Linux App Service, Node 24 |
+| Frontend | Static Web App |
+| Domain | Custom apex domain, with `www` and the Azure hostname redirecting to it |
+| DNS | Azure DNS apex alias and `www` CNAME |
 | Monitoring | Application Insights and its existing external workspace |
 | Deployment identity | Managed identity and GitHub `Production` federation, with backend-scoped access |
 
@@ -27,14 +26,16 @@ then fill in the existing resource names, workspace resource ID, and identity
 IDs. The local parameter file is ignored by Git; do not deploy the example or
 publish production parameters or compiled parameter JSON.
 
-Select the intended subscription, then compile, validate, and preview:
+Select the intended subscription and set `RESOURCE_GROUP` to the existing
+resource group name, then compile, validate, and preview:
 
 ```bash
 az account show --query '{subscription:name,state:state}' -o json
+RESOURCE_GROUP='<existing-resource-group>'
 az bicep build --file infra/main.bicep --stdout > /dev/null
 az bicep build-params --file infra/production.local.bicepparam --stdout > /dev/null
-az deployment group validate -g QueueTunes --parameters infra/production.local.bicepparam
-az deployment group what-if -g QueueTunes --parameters infra/production.local.bicepparam
+az deployment group validate -g "$RESOURCE_GROUP" --parameters infra/production.local.bicepparam
+az deployment group what-if -g "$RESOURCE_GROUP" --parameters infra/production.local.bicepparam
 ```
 
 CI compiles the template and example parameters but does not check Azure
@@ -44,7 +45,7 @@ runtime, and cost. Verify the existing principal and role assignment IDs.
 After explicit approval, apply the same reviewed files in incremental mode:
 
 ```bash
-az deployment group create -g QueueTunes --name queuetunes-baseline \
+az deployment group create -g "$RESOURCE_GROUP" --name queuetunes-baseline \
   --mode Incremental --parameters infra/production.local.bicepparam
 ```
 
@@ -63,7 +64,7 @@ deployment mode or delete-on-unmanage deployment stacks.
   DNSSEC delegation, and the Azure-issued validation token when managing the
   domain module. Do not resubmit bindings or replace TXT records without
   checking the live state and the what-if.
-- IONOS delegation, Spotify redirect allowlisting, GitHub environment settings,
+- Domain registrar delegation, Spotify redirect allowlisting, GitHub environment settings,
   and the Static Web App default-domain selection are managed outside Bicep.
   Spotify's redirect URI is baked into the frontend build; changing it requires
   an approved deployment. Browser login state does not transfer across origins.

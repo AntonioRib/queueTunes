@@ -24,7 +24,7 @@ Built with React, TypeScript, Vite, Tailwind, and Express. See [setup, checks, a
 ## Infrastructure
 
 [Azure Bicep configuration](infra/README.md) models existing resources and
-the `queuetun.es` domain. CI compiles the Bicep files; infrastructure is
+the custom domain. CI compiles the Bicep files; infrastructure is
 deployed locally after a reviewed what-if. See the adoption boundaries
 before applying.
 
