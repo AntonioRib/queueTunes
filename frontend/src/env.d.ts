@@ -6,6 +6,8 @@ interface ImportMetaEnv {
   readonly VITE_SPOTIFY_AUTH_URL: string;
   readonly VITE_BACKEND_URL: string;
   readonly VITE_RELEASE_NUMBER?: string;
+  readonly VITE_APPINSIGHTS_KEY?: string;
+  readonly VITE_APPINSIGHTS_ENDPOINT?: string;
 }
 
 interface ImportMeta {

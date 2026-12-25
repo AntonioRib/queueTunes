@@ -18,7 +18,8 @@ resource insights 'Microsoft.Insights/components@2020-02-02' = {
     Request_Source: 'IbizaWebAppExtensionCreate'
     WorkspaceResourceId: config.workspaceResourceId
     RetentionInDays: 90
-    IngestionMode: 'Disabled'
+    IngestionMode: 'LogAnalytics'
+    DisableIpMasking: false
     publicNetworkAccessForIngestion: 'Enabled'
     publicNetworkAccessForQuery: 'Enabled'
   }

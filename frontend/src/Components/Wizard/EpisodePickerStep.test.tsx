@@ -31,8 +31,101 @@ afterEach(() => {
     cleanup();
     localStorage.clear();
     vi.restoreAllMocks();
+    vi.unstubAllEnvs();
+    vi.unstubAllGlobals();
     vi.clearAllMocks();
     vi.useRealTimers();
+});
+
+const captureMetrics = () => {
+    vi.stubEnv('VITE_APPINSIGHTS_KEY', '11111111-2222-3333-4444-555555555555');
+    vi.stubEnv('VITE_APPINSIGHTS_ENDPOINT', 'https://westus-0.in.applicationinsights.azure.com/');
+    const send = vi.fn<typeof fetch>().mockReturnValue(new Promise(() => {}));
+    vi.stubGlobal('fetch', send);
+    return {
+        send,
+        events: () => send.mock.calls.map(([, init]) => JSON.parse(String(init?.body)).data.baseData),
+    };
+};
+
+it('times visible results and first selection independently of slow batches and telemetry', async () => {
+    const { send, events } = captureMetrics();
+    const clock = vi.spyOn(performance, 'now').mockReturnValue(100);
+    const slow = Promise.withResolvers<{ data: object }>();
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: {
+        items: [show('privateShow', 1), ...fillerIds.map(id => show(id, 1)), show('slow', 1), show('empty', 0)],
+        next: null,
+    } });
+    vi.spyOn(axios, 'post').mockImplementationOnce(async () => {
+        clock.mockReturnValue(125);
+        return { data: {
+            privateShow: { status: 'ok', episodes: [episode('privateTitle', 'privateShow')] },
+            ...Object.fromEntries(fillerIds.map(id => [id, { status: 'ok', episodes: [] }])),
+        } };
+    }).mockReturnValueOnce(slow.promise);
+    render(<EpisodePickerStep {...picker()} />);
+    const card = await screen.findByRole('checkbox');
+    clock.mockReturnValue(160);
+    fireEvent.click(card);
+    fireEvent.click(card);
+    expect(events()).toEqual([
+        { ver: 2, name: 'EpisodeBatch', properties: { mode: 'initial', outcome: 'complete' }, measurements: { durationMs: 25 } },
+        { ver: 2, name: 'EpisodeVisible', properties: { mode: 'initial' }, measurements: { durationMs: 25 } },
+        { ver: 2, name: 'EpisodeSelection', properties: { mode: 'initial' }, measurements: { durationMs: 60 } },
+    ]);
+    clock.mockReturnValue(200);
+    await act(async () => slow.resolve({ data: {} }));
+    expect(events().slice(3)).toEqual([
+        { ver: 2, name: 'EpisodeBatch', properties: { mode: 'initial', outcome: 'incomplete' }, measurements: { durationMs: 75 } },
+        { ver: 2, name: 'EpisodeLoad', properties: { mode: 'initial', outcome: 'incomplete' },
+            measurements: { durationMs: 100, followedShows: 27, failedBatches: 1 } },
+    ]);
+    for (const [url, init] of send.mock.calls) {
+        expect(url).toBe('https://westus-0.in.applicationinsights.azure.com/v2/track');
+        expect(init).toMatchObject({ credentials: 'omit', referrerPolicy: 'no-referrer', method: 'POST' });
+        expect(JSON.stringify(init)).not.toMatch(/privateShow|privateTitle|spotify|Bearer/i);
+    }
+});
+
+it('counts a fresh hit once under StrictMode and separates manual refresh even when delivery fails', async () => {
+    const { send, events } = captureMetrics();
+    send.mockRejectedValue(new Error('offline'));
+    vi.spyOn(console, 'warn').mockImplementation(() => {});
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), episodes: [
+        { ...episode('old', 'a'), release_date: new Date(Date.now() - 240 * hour).toISOString() },
+    ] }));
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { items: [show('a', 1)], next: null } });
+    vi.spyOn(axios, 'post').mockResolvedValue({ data: { a: { status: 'ok', episodes: [episode('new', 'a')] } } });
+    render(<StrictMode><EpisodePickerStep {...picker()} /></StrictMode>);
+    await screen.findByText(strings.episodeList.emptyTitle);
+    expect(events()).toMatchObject([{ name: 'EpisodeLoad', properties: { mode: 'cached' } }]);
+    fireEvent.click(screen.getByRole('button', { name: strings.episodePicker.refreshTitle }));
+    fireEvent.click(await screen.findByRole('button', { name: strings.episodePicker.selectAll }));
+    expect(events().slice(1)).toMatchObject(['EpisodeBatch', 'EpisodeVisible', 'EpisodeLoad', 'EpisodeSelection']
+        .map(name => ({ name, properties: { mode: 'manual' } })));
+    expect(toast.error).not.toHaveBeenCalled();
+});
+
+it('does not certify a failed manual refresh from the previous fresh cache', async () => {
+    const { events } = captureMetrics();
+    vi.spyOn(console, 'error').mockImplementation(() => {});
+    vi.spyOn(axios, 'get').mockRejectedValue(new Error('offline'));
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), episodes: [episode('old', 'a')] }));
+    render(<EpisodePickerStep {...picker()} />);
+    await screen.findByText('old');
+    fireEvent.click(screen.getByRole('button', { name: strings.episodePicker.refreshTitle }));
+    await waitFor(() => expect(events().at(-1)).toMatchObject({
+        name: 'EpisodeLoad', properties: { mode: 'manual', outcome: 'incomplete' },
+    }));
+});
+
+it.each(['', 'https://other.example/?code=private'])('does not send metrics without a valid ingestion endpoint (%s)', async endpoint => {
+    const { send } = captureMetrics();
+    vi.stubEnv('VITE_APPINSIGHTS_ENDPOINT', endpoint);
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { items: [], next: null } });
+    render(<EpisodePickerStep {...picker()} />);
+    await screen.findByText(strings.episodeList.emptyTitle);
+    expect(send).not.toHaveBeenCalled();
 });
 
 it('makes first-page episodes selectable before a later page and anchors the list when a newer result arrives', async ({ onTestFinished }) => {

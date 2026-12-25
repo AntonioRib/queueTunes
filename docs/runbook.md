@@ -40,6 +40,34 @@ The backend compares counts with the last successful episode page. New or change
 
 The shared `episodes.json` in `/home/data` (fallback `backend/data`) stores one compact list per show, normally ten episodes, not listening history. On startup and access, entries unused for 30 days are removed. The least recently used entries are evicted to keep serialized data within 25 MB. Allow another 25 MB during atomic replacement. Without persistent storage, a restart means a cold load. Use one writer per cache file.
 
+## Optional episode metrics
+
+Off by default. The [monitoring module](../infra/modules/monitoring.bicep) models workspace-based Application Insights. Check the live resource before enabling: verify Log Analytics ingestion, IP masking, retention, costs, and that public browser ingestion with an instrumentation key is permitted. If not, leave metrics off. Follow the [reviewed infrastructure procedure](../infra/README.md) for any changes; deploying the frontend does not apply Bicep.
+
+From Application Insights → Overview → Connection String, copy only `InstrumentationKey` into `VITE_APPINSIGHTS_KEY` and `IngestionEndpoint` into `VITE_APPINSIGHTS_ENDPOINT` (for example `https://westeurope-5.in.applicationinsights.azure.com/`). Set these public variables in GitHub's `Production` environment before building the frontend, or in `frontend/.env.local` before starting Vite. Clear either and rebuild to disable. Never provide an API key, secret or whole connection string. Browser events can be forged or blocked; they are not audit records.
+
+The browser posts only custom events to `/v2/track`, without credentials, referrer, automatic page or error tracking, or user/session identifiers. Azure still receives normal network metadata (including source IP and browser headers) and may derive location. Review disclosure and consent requirements before rollout. Delivery is best effort, without retries. To verify, open the picker, select an episode, return and refresh. Inspect the POST bodies and responses in DevTools, then run these queries separately in **Application Insights → Logs** after ingestion:
+
+```kusto
+customEvents
+| where timestamp > ago(7d) and name in ("EpisodeVisible", "EpisodeLoad", "EpisodeBatch", "EpisodeSelection")
+| extend mode = tostring(customDimensions.mode), outcome = tostring(customDimensions.outcome),
+    ms = todouble(customMeasurements.durationMs)
+| summarize samples=count(), percentiles(ms, 50, 95) by name, mode, outcome
+```
+
+```kusto
+customEvents
+| where timestamp > ago(7d) and name == "EpisodeLoad"
+| extend mode = tostring(customDimensions.mode)
+| summarize hits=countif(mode == "cached"), eligible=countif(mode != "manual"),
+    failedBatches=sum(toint(customMeasurements.failedBatches)),
+    medianFollowedShows=percentile(toint(customMeasurements.followedShows), 50) by bin(timestamp, 1d)
+| extend cacheHitPercent = 100.0 * hits / eligible
+```
+
+Each picker fetch (including Back or date changes that start a fetch) is `cached` for a fresh one-hour browser hit, `initial` for other automatic loads including stale fallback, or `manual` for Refresh. This is not the backend cache hit rate. `EpisodeVisible` measures the first active render with a matching card, including retained results, not image load or actual screen paint. `EpisodeSelection` measures the first addition, including Select all. Both start at fetch initiation and are absent if the milestone never happens. `EpisodeLoad` measures until the picker settles, even in the background; use `complete` for full loads. Only a live library supplies the unique followed-show count, including empty shows. `EpisodeBatch` times each request independently; a missing, stale or errored show makes that batch `incomplete` and counts once toward `failedBatches`. Events are not linked across milestones, so compare distributions, not individual users or paired durations.
+
 ## Spotify limitations
 
 Login uses PKCE and browser token storage. The hosted app is approved for public use; no separate access approval is needed. Playback requires Spotify Premium and an available Spotify Connect device.

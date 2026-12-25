@@ -6,6 +6,7 @@ export default defineConfig({
     test: {
         globals: true,
         environment: 'jsdom',
+        env: { VITE_APPINSIGHTS_KEY: '', VITE_APPINSIGHTS_ENDPOINT: '' },
         setupFiles: ['./src/test/setup.ts'],
         coverage: {
             provider: 'v8',

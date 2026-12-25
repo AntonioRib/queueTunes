@@ -3,6 +3,7 @@ import toast from 'react-hot-toast';
 import { EpisodeWithShow, LookbackDays } from '../../Models/EpisodeWithShow';
 import { GetMyShows, SpotifyShow } from '../../Services/GetMyShows';
 import { GetShowsEpisodesBatch } from '../../Services/GetShowsEpisodesBatch';
+import { startEpisodeMetrics } from '../../Services/EpisodeMetrics';
 import { HIDE_PLAYED_EPISODES } from '../../featureFlags';
 import { strings } from '../../strings';
 import { isLoggedOut } from '../../Utils/Login';
@@ -125,6 +126,7 @@ export function EpisodePickerStep({
     const isLoading = loadState !== 'idle';
     const isRefreshing = loadState === 'refreshing';
     const abortRef = useRef<AbortController | null>(null);
+    const [metrics, setMetrics] = useState<ReturnType<typeof startEpisodeMetrics>>(null);
     const episodes = useMemo(() => filterAndSort(allEpisodes, lookbackDays), [allEpisodes, lookbackDays]);
 
     useEffect(() => {
@@ -136,15 +138,19 @@ export function EpisodePickerStep({
 
     const fetchEpisodes = useCallback(
         async (forceFullRefresh: boolean) => {
+            const started = performance.now();
             abortRef.current?.abort();
             const controller = new AbortController();
             abortRef.current = controller;
 
             const cached = episodeCache.current ?? readEpisodeCache();
+            const fresh = !forceFullRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS;
+            const load = startEpisodeMetrics(forceFullRefresh ? 'manual' : fresh ? 'cached' : 'initial', started);
+            setMetrics(load);
             setLoadState(forceFullRefresh || cached ? 'refreshing' : 'loading');
             if (cached) setAllEpisodes(cached.episodes);
             try {
-                if (!forceFullRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+                if (fresh) {
                     episodeCache.current = cached;
                     return;
                 }
@@ -165,8 +171,10 @@ export function EpisodePickerStep({
                     if (shows.length === 0) return;
                     const counts = Object.fromEntries(shows
                         .flatMap(show => show.total_episodes === undefined ? [] : [[show.id, show.total_episodes]]));
+                    const batchStarted = performance.now();
                     requests.push(GetShowsEpisodesBatch(shows.map(show => show.id), 5, counts).then(batch => {
                         if (controller.signal.aborted) return;
+                        load?.batch(batchStarted, shows.every(show => batch[show.id]?.status === 'ok'));
                         let changed = false;
                         for (const show of shows) {
                             const { id } = show;
@@ -223,6 +231,7 @@ export function EpisodePickerStep({
                 }
                 const all = [...current.values()].flat();
                 const complete = library.status === 'live' && successful.size === nonempty.size;
+                load?.result(complete, library.status === 'live' ? seen.size : undefined);
                 episodeCache.current = { episodes: all, timestamp: complete ? Date.now() : 0 };
                 writeEpisodeCache(episodeCache.current);
                 setAllEpisodes(all);
@@ -251,16 +260,27 @@ export function EpisodePickerStep({
         if (active && !abortRef.current) fetchEpisodes(false);
     }, [active, lookbackDays, fetchEpisodes]);
 
+    useEffect(() => {
+        if (active && episodes.length) metrics?.visible();
+        if (!isLoading) metrics?.finish();
+    }, [active, episodes, isLoading, metrics]);
+
     const toggleEpisode = (id: string) => {
         const next = new Set(selectedIds);
         if (next.has(id)) next.delete(id);
-        else next.add(id);
+        else {
+            metrics?.selection();
+            next.add(id);
+        }
         onSelectedIdsChange(next);
     };
 
     const toggleAll = () => {
         if (selectedIds.size === episodes.length) onSelectedIdsChange(new Set());
-        else onSelectedIdsChange(new Set(episodes.map(ep => ep.id)));
+        else {
+            metrics?.selection();
+            onSelectedIdsChange(new Set(episodes.map(ep => ep.id)));
+        }
     };
 
     const forceRefresh = () => {

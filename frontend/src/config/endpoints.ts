@@ -15,6 +15,14 @@ export const SPOTIFY_ACCOUNTS_BASE = 'https://accounts.spotify.com';
  */
 export const BACKEND_API_BASE: string = import.meta.env.VITE_BACKEND_URL;
 
+/** Accept only a public Azure regional ingestion origin, never a URL with credentials or query parameters. */
+export const episodeMetricsUrl = (): string | undefined => {
+    const origin = import.meta.env.VITE_APPINSIGHTS_ENDPOINT?.trim();
+    if (origin && /^https:\/\/[a-z0-9-]+\.in\.applicationinsights\.azure\.com\/?$/i.test(origin)) {
+        return `${origin.replace(/\/$/, '')}/v2/track`;
+    }
+};
+
 /**
  * Join a Spotify Web API path (must start with `/`) to the API base.
  * @example spotifyUrl('/me/player/devices') // → 'https://api.spotify.com/v1/me/player/devices'
