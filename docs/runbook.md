@@ -1,74 +1,46 @@
-# Runbook
+# Development
 
-How to run QueueTunes locally, deploy it, and untangle the usual footguns.
+## Configuration
 
-## Prereqs
+Follow the [README](../README.md) setup using Node.js 22 (`nvm use`).
 
-- **Node.js 18** (the backend runs on Node 18 on Azure; match locally to avoid surprises). Check `package.json` `engines` fields when present.
-- A Spotify Developer app with a **Client ID**, **Client Secret**, and a **Redirect URI** registered exactly as `http://localhost:3000` (or whatever origin you'll use locally).
+| File | Settings |
+| --- | --- |
+| `frontend/.env.local` | `VITE_SPOTIFY_CLIENT_ID`, `VITE_SPOTIFY_REDIRECT_URL`, `VITE_SPOTIFY_AUTH_URL`, `VITE_BACKEND_URL` |
+| `backend/.env` | `SPOTIFY_CLIENT_ID`, `SPOTIFY_CLIENT_SECRET`, `ALLOWED_ORIGINS`, `PORT` (default `5333`) |
 
-## Clone + install
+Use your own Spotify app's client ID in both files. Keep its secret server-side; all `VITE_*` values are public and embedded at build time. `ALLOWED_ORIGINS` is a comma-separated frontend-origin list, not authentication.
 
-```bash
-git clone git@github.com:AntonioRib/queueTunes.git
-cd queueTunes
+Register `http://127.0.0.1:3000` exactly. Spotify [rejects `localhost` redirects](https://developer.spotify.com/documentation/web-api/concepts/redirect_uri); production requires HTTPS. If Vite chooses another port, fix the port or update the redirect consistently.
 
-# Frontend deps
-cd frontend && npm install && cd ..
+## Checks
 
-# Backend deps
-cd backend && npm install && cd ..
-```
-
-## Env setup
-
-### Frontend — `frontend/public/env.js`
-
-Loaded by `react-dotenv` at runtime. Only the whitelisted keys are exposed to the browser bundle:
-
-```js
-window.env = {
-  REACT_APP_SPOTIFY_CLIENT_ID: "…",
-  REACT_APP_SPOTIFY_REDIRECT_URI: "http://localhost:3000",
-  REACT_APP_BACKEND_URL: "http://localhost:5333",
-  // Add feature-flag overrides here if needed (see src/featureFlags.ts).
-};
-```
-
-### Backend — `backend/.env`
-
-```env
-SPOTIFY_CLIENT_ID=...
-SPOTIFY_CLIENT_SECRET=...
-ALLOWED_ORIGINS=http://localhost:3000
-PORT=5333
-```
-
-- `ALLOWED_ORIGINS` is a comma-separated CORS allowlist.
-- `PORT` defaults to `5333` if omitted.
-
-## Run
-
-Two terminals:
+Run from the repository root:
 
 ```bash
-# Terminal 1 — frontend on http://localhost:3000
-cd frontend && npm start
-
-# Terminal 2 — backend on http://localhost:5333
-cd backend && npm start
+npm --prefix frontend run lint
+npm --prefix frontend test
+npm --prefix frontend run build
+node --check backend/server.js
+node --check backend/episodeCache.js
+node --test scripts/release-readiness.test.mjs
+node scripts/generate-third-party-notices.mjs --check
+npm --prefix frontend audit
+npm --prefix backend audit
 ```
 
-## Deploy
+After dependency changes, install both lockfiles and run `node scripts/generate-third-party-notices.mjs`. Keep the generated notices in distributions. The backend has syntax checks, not a configured test/lint suite.
 
-- **Backend:** Azure App Service (Node 18 runtime). Set the same env vars in the App Service configuration.
-- **Frontend:** Azure Static Web Apps. The production build points `REACT_APP_BACKEND_URL` at the deployed App Service URL.
-- **Cold start caveat:** Azure App Service on the free/consumption tier cold-starts the backend on first request, which can make the first `POST /api/shows/episodes` slow. Tracked as todo `azure-cold-start`.
+## Spotify limitations
 
-## Common issues
+Login uses PKCE and browser token storage. The hosted app is approved for public use; no separate access approval is needed. Playback requires Spotify Premium and an available Spotify Connect device.
 
-- **`localhost` vs `127.0.0.1`** — these are different origins to the browser (separate localStorage, separate cookie jars). Pick one and stick with it; the Spotify redirect URI must match exactly.
-- **Redirect URI mismatch** — the value in `frontend/public/env.js` MUST match the URI registered in the Spotify Developer Dashboard character-for-character, including trailing slashes.
-- **Scope changes require re-login** — if you add or remove OAuth scopes, existing users must log out and log back in for the new token to carry the new scopes. `HIDE_PLAYED_EPISODES` needs `user-read-playback-position`, for example.
-- **429 from Spotify** — the backend and services already retry with `Retry-After`. If you see repeated 429s, check that you're not calling `/v1/me/tracks` or `/v1/shows/{id}/episodes` outside the cached paths.
-- **CORS errors** — ensure the frontend origin is in `ALLOWED_ORIGINS` on the backend.
+If you run your own instance, your Spotify app may have [Development Mode](https://developer.spotify.com/blog/2026-02-06-update-on-developer-access-and-platform-security) restrictions. [Newer playlist rules](https://developer.spotify.com/documentation/web-api/references/changes/february-2026) may affect the current app-token playlist proxy with new apps; fresh-app compatibility is unverified.
+
+For 403 errors, check app access and Premium; for 429, respect `Retry-After`; for CORS errors, check `ALLOWED_ORIGINS`. Sign in again after scope changes.
+
+## Deployment
+
+Workflows target Azure Static Web Apps and App Service using your own resources and credentials. Automatic deployments require successful main-branch push CI and use its exact commit; PR previews are disabled. Manual backend deployment is main-only. Frontend output is `frontend/build/`.
+
+Before deploying, verify Azure uses Node 22 and configure the GitHub `Production` environment's approval/branch restrictions; these were unset at the October 1, 2026 check. Changing build/runtime configuration here does not update Azure settings. Keep `.env` files and backend cache data out of Git.

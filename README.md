@@ -1,24 +1,24 @@
-# [QueueTunes](https://happy-ground-0d8a70103.4.azurestaticapps.net/)
+# QueueTunes
 
-Do you consistently have to add music in between podcast episodes on Spotify? QueueTunes is a tool to intertwine songs with your Spotify Podcasts.
+Mix Spotify podcast episodes with music: pick episodes, choose saved songs or a playlist, then **Play now** on a Spotify Connect device. This replaces your current playback.
 
-All you have to do is, add the podcasts to your Spotify queue, tell which playlist you want to use, set a few settings and QueueTunes!
+[Open the app](https://happy-ground-0d8a70103.4.azurestaticapps.net/) — available to anyone with Spotify Premium. Sign in and connect a Spotify device to play.
 
-If you only want to use it, you can do it [here](https://happy-ground-0d8a70103.4.azurestaticapps.net/).
+## Run locally
 
-### Built with
+Requires Node.js 22 and your own Spotify Developer app.
 
-- Frontend
+```bash
+npm --prefix frontend ci
+npm --prefix backend ci
+cp frontend/.env.example frontend/.env.local
+cp backend/.env.example backend/.env
+```
 
-  - React
-  - Tailwind
+Fill in the configuration, then run `npm start` in each directory in separate terminals. Open `http://127.0.0.1:3000` and register that exact Spotify redirect URI. Never put secrets in `VITE_*` variables.
 
-- Backend
-  - Node.js
-  - Express.js
+Built with React, TypeScript, Vite, Tailwind, and Express. See [setup, checks, and limitations](docs/runbook.md).
 
-### Open Issues
+## License
 
-- Spotify APIs dont allow to re-arrange the queue or to add tracks on specific places of the queue, so we hack it a bit by adding everything at the bottom and forward the number of episodes.
-- The Queue coming from the Spotify APIs is weird and filled with things that arent really on the queue (or at least the user doesnt know they are). So we ask for how many episodes the user wants to use.
-- For the "Use My Songs" it is not extremely random of all the saved songs of the user because it is only getting the 50 first and shuffling them.
+[ISC](LICENSE). Third-party notices: [frontend](frontend/public/third-party-notices.txt) · [backend](backend/THIRD_PARTY_NOTICES.txt).
