@@ -1,3 +1,4 @@
+import { Component, createRef, Ref } from 'react';
 import { EpisodeWithShow } from '../../Models/EpisodeWithShow';
 import { strings } from '../../strings';
 import { EpisodeCard } from './EpisodeCard';
@@ -16,6 +17,12 @@ export interface EpisodeListProps {
     onToggleEpisode: (id: string) => void;
     lookbackDays: number;
     onWidenLookback?: () => void;
+    preserveScroll?: boolean;
+}
+
+interface ScrollAnchor {
+    id: string;
+    top: number;
 }
 
 /**
@@ -24,13 +31,46 @@ export interface EpisodeListProps {
  * lookback window, shows the empty state from the v2 spec with an
  * optional "widen" affordance.
  */
-export function EpisodeList({
+export class EpisodeList extends Component<EpisodeListProps> {
+    private readonly list = createRef<HTMLDivElement>();
+
+    getSnapshotBeforeUpdate(previous: EpisodeListProps): ScrollAnchor | null {
+        if (!previous.preserveScroll || previous.groupedEpisodes === this.props.groupedEpisodes ||
+            previous.lookbackDays !== this.props.lookbackDays || window.scrollY <= 0) return null;
+
+        for (const card of this.cards()) {
+            const { top, bottom } = card.getBoundingClientRect();
+            const id = card.dataset.episodeId;
+            if (id && bottom > 0 && top < window.innerHeight) return { id, top };
+        }
+        return null;
+    }
+
+    componentDidUpdate(_previous: EpisodeListProps, _state: unknown, anchor: ScrollAnchor | null) {
+        if (!anchor) return;
+        const card = Array.from(this.cards()).find(card => card.dataset.episodeId === anchor.id);
+        if (!card) return;
+        // The browser may have already compensated for the insertion.
+        const displacement = card.getBoundingClientRect().top - anchor.top;
+        if (displacement) window.scrollBy(0, displacement);
+    }
+
+    private cards() {
+        return this.list.current?.querySelectorAll<HTMLElement>('[data-episode-id]') ?? [];
+    }
+
+    render() {
+        return renderList(this.props, this.list);
+    }
+}
+
+function renderList({
     groupedEpisodes,
     checkedIds,
     onToggleEpisode,
     lookbackDays,
     onWidenLookback,
-}: EpisodeListProps) {
+}: EpisodeListProps, list: Ref<HTMLDivElement>) {
     const isEmpty = groupedEpisodes.length === 0 || groupedEpisodes.every(g => g.episodes.length === 0);
     if (isEmpty) {
         return (
@@ -51,7 +91,7 @@ export function EpisodeList({
 
     return (
         <SpotifyAttribution label={strings.spotifyAttribution.episodes} context={strings.spotifyAttribution.episodesContext}>
-            <div className="flex flex-col gap-4">
+            <div ref={list} className="flex flex-col gap-4">
                 {groupedEpisodes.map(group => {
                     const headingId = `episode-group-${group.day.replace(/\s+/g, '-').toLowerCase()}`;
                     return (

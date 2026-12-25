@@ -52,6 +52,7 @@ export const strings = {
         selectAll: 'Select all',
         deselectAll: 'Deselect all',
         prompt: 'Pick the episodes you want to hear.',
+        loading: 'Loading more episodes…',
         fetchFailed: 'Failed to fetch episodes',
         incomplete: 'Could not refresh all episodes. Showing available results.',
         nextWithCount: (count: number): string =>

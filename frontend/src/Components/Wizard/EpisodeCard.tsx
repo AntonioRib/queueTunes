@@ -34,7 +34,7 @@ export function EpisodeCard({ episode, isChecked, onToggle }: EpisodeCardProps) 
     const showUrl = spotifyLink('show', episode.showId);
     const imageUrl = smallestShowImg || smallestEpImg;
     return (
-        <li className="list-none">
+        <li className="list-none" data-episode-id={episode.id}>
             <div
                 onClick={event => {
                     if (event.target instanceof Element && !event.target.closest('a, input')) {

@@ -1,7 +1,7 @@
-import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { EpisodeWithShow, LookbackDays } from '../../Models/EpisodeWithShow';
-import { GetMyShows } from '../../Services/GetMyShows';
+import { GetMyShows, SpotifyShow } from '../../Services/GetMyShows';
 import { GetShowsEpisodesBatch } from '../../Services/GetShowsEpisodesBatch';
 import { HIDE_PLAYED_EPISODES } from '../../featureFlags';
 import { strings } from '../../strings';
@@ -10,6 +10,8 @@ import { EpisodeList, EpisodeGroup } from './EpisodeList';
 
 /** Props for {@link EpisodePickerStep}. */
 export interface EpisodePickerStepProps {
+    /** Keep an in-progress refresh alive while the wizard shows another step. */
+    active?: boolean;
     episodeCache: MutableRefObject<EpisodeCache | null>;
     lookbackDays: LookbackDays;
     onLookbackChange: (days: LookbackDays) => void;
@@ -21,6 +23,7 @@ export interface EpisodePickerStepProps {
 
 export const EPISODE_CACHE_KEY = 'wizard_episode_cache_v2';
 const CACHE_TTL_MS = 60 * 60 * 1000;
+const SHOWS_PER_BATCH = 25;
 
 export interface EpisodeCache {
     episodes: EpisodeWithShow[];
@@ -108,6 +111,7 @@ const groupByDay = (episodes: EpisodeWithShow[]): EpisodeGroup[] => {
  * Owns a 1h localStorage cache so switching lookback chips is instant.
  */
 export function EpisodePickerStep({
+    active = true,
     episodeCache,
     lookbackDays,
     onLookbackChange,
@@ -116,12 +120,19 @@ export function EpisodePickerStep({
     onEpisodesResolved,
     onNext,
 }: EpisodePickerStepProps) {
-    const [episodes, setEpisodes] = useState<EpisodeWithShow[]>([]);
-    const [isLoading, setIsLoading] = useState(true);
+    const [allEpisodes, setAllEpisodes] = useState<EpisodeWithShow[]>([]);
+    const [loadState, setLoadState] = useState<'loading' | 'refreshing' | 'idle'>('loading');
+    const isLoading = loadState !== 'idle';
+    const isRefreshing = loadState === 'refreshing';
     const abortRef = useRef<AbortController | null>(null);
-    const currentLookback = useRef(lookbackDays);
-    const selection = useRef(selectedIds);
-    useEffect(() => { selection.current = selectedIds; }, [selectedIds]);
+    const episodes = useMemo(() => filterAndSort(allEpisodes, lookbackDays), [allEpisodes, lookbackDays]);
+
+    useEffect(() => {
+        if (!active || isLoading) return;
+        const available = new Set(episodes.map(ep => ep.id));
+        const kept = new Set([...selectedIds].filter(id => available.has(id)));
+        if (kept.size !== selectedIds.size) onSelectedIdsChange(kept);
+    }, [active, episodes, isLoading, selectedIds, onSelectedIdsChange]);
 
     const fetchEpisodes = useCallback(
         async (forceFullRefresh: boolean) => {
@@ -130,38 +141,13 @@ export function EpisodePickerStep({
             abortRef.current = controller;
 
             const cached = episodeCache.current ?? readEpisodeCache();
-            const display = (all: EpisodeWithShow[]) => {
-                const filtered = filterAndSort(all, currentLookback.current);
-                setEpisodes(filtered);
-                onEpisodesResolved(filtered);
-                const available = new Set(filtered.map(ep => ep.id));
-                const kept = new Set([...selection.current].filter(id => available.has(id)));
-                if (kept.size !== selection.current.size) onSelectedIdsChange(kept);
-            };
-            setIsLoading(true);
+            setLoadState(forceFullRefresh || cached ? 'refreshing' : 'loading');
+            if (cached) setAllEpisodes(cached.episodes);
             try {
                 if (!forceFullRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
                     episodeCache.current = cached;
-                    display(cached.episodes);
                     return;
                 }
-
-                const library = await GetMyShows({ forceRefresh: true });
-                if (controller.signal.aborted) return;
-                if (library.status !== 'live') {
-                    if (cached) display(cached.episodes);
-                    toast.error(cached ? strings.episodePicker.incomplete : strings.episodePicker.fetchFailed);
-                    return;
-                }
-
-                const shows = library.shows.filter(show => show.total_episodes !== 0);
-                const showsById = new Map(shows.map(s => [s.id, s]));
-                const counts: Record<string, number> = {};
-                for (const show of shows) {
-                    if (show.total_episodes !== undefined) counts[show.id] = show.total_episodes;
-                }
-                const episodesByShow = await GetShowsEpisodesBatch([...showsById.keys()], 5, counts);
-                if (controller.signal.aborted) return;
 
                 const previous = new Map<string, EpisodeWithShow[]>();
                 for (const ep of cached?.episodes ?? []) {
@@ -169,35 +155,90 @@ export function EpisodePickerStep({
                     list.push(ep);
                     previous.set(ep.showId, list);
                 }
-                const all: EpisodeWithShow[] = [];
-                let complete = true;
-                for (const [showId, show] of showsById) {
-                    const result = episodesByShow[showId];
-                    const ok = result?.status === 'ok';
-                    if (!ok) complete = false;
-                    const items = ok ? result.episodes : previous.get(showId) ?? result?.episodes ?? [];
-                    for (const ep of items) {
-                        all.push({ ...ep, showId, showName: show.name, showImages: show.images });
+                const current = new Map(previous);
+                const seen = new Set<string>();
+                const nonempty = new Set<string>();
+                const successful = new Set<string>();
+                const requests: Promise<void>[] = [];
+                const publish = () => setAllEpisodes([...current.values()].flat());
+                const request = (shows: SpotifyShow[]) => {
+                    if (shows.length === 0) return;
+                    const counts = Object.fromEntries(shows
+                        .flatMap(show => show.total_episodes === undefined ? [] : [[show.id, show.total_episodes]]));
+                    requests.push(GetShowsEpisodesBatch(shows.map(show => show.id), 5, counts).then(batch => {
+                        if (controller.signal.aborted) return;
+                        let changed = false;
+                        for (const show of shows) {
+                            const { id } = show;
+                            const result = batch[id];
+                            if (!result) continue;
+                            if (result.status === 'ok') successful.add(id);
+                            else if (previous.has(id)) continue;
+                            if (result.episodes.length === 0 && !current.has(id)) continue;
+                            current.set(id, result.episodes.map(ep => ({
+                                ...ep, showId: id, showName: show.name, showImages: show.images,
+                            })));
+                            changed = true;
+                        }
+                        if (changed) publish();
+                    }));
+                };
+                const onPage = (page: SpotifyShow[]) => {
+                    if (controller.signal.aborted) return;
+                    const shows: SpotifyShow[] = [];
+                    let removed = false;
+                    for (const show of page) {
+                        if (seen.has(show.id)) continue;
+                        seen.add(show.id);
+                        if (show.total_episodes === 0) {
+                            if (current.delete(show.id)) removed = true;
+                            continue;
+                        }
+                        nonempty.add(show.id);
+                        shows.push(show);
                     }
+                    if (removed) publish();
+                    for (let i = 0; i < shows.length; i += SHOWS_PER_BATCH) {
+                        request(shows.slice(i, i + SHOWS_PER_BATCH));
+                    }
+                };
+                const library = await GetMyShows({ forceRefresh: true, onPage });
+                if (controller.signal.aborted) return;
+                if (library.status === 'live') {
+                    let removed = false;
+                    for (const id of current.keys()) {
+                        if (!nonempty.has(id)) {
+                            current.delete(id);
+                            removed = true;
+                        }
+                    }
+                    if (removed) publish();
                 }
+                await Promise.all(requests);
+                if (controller.signal.aborted) return;
 
+                if (library.status !== 'live' && requests.length === 0) {
+                    toast.error(cached ? strings.episodePicker.incomplete : strings.episodePicker.fetchFailed);
+                    return;
+                }
+                const all = [...current.values()].flat();
+                const complete = library.status === 'live' && successful.size === nonempty.size;
                 episodeCache.current = { episodes: all, timestamp: complete ? Date.now() : 0 };
                 writeEpisodeCache(episodeCache.current);
-                display(all);
+                setAllEpisodes(all);
                 if (!complete) toast.error(strings.episodePicker.incomplete);
             } catch (error) {
                 if (controller.signal.aborted) return;
-                if (cached) display(cached.episodes);
                 console.error('Error fetching episodes:', error);
                 toast.error(strings.episodePicker.fetchFailed);
             } finally {
                 if (!controller.signal.aborted) {
                     abortRef.current = null;
-                    setIsLoading(false);
+                    setLoadState('idle');
                 }
             }
         },
-        [episodeCache, onEpisodesResolved, onSelectedIdsChange],
+        [episodeCache],
     );
 
     useEffect(() => () => {
@@ -206,10 +247,9 @@ export function EpisodePickerStep({
     }, []);
 
     useEffect(() => {
-        currentLookback.current = lookbackDays;
-        // An active refresh covers all dates; filter its result instead of cancelling it.
-        if (!abortRef.current) fetchEpisodes(false);
-    }, [lookbackDays, fetchEpisodes]);
+        // An active refresh covers all dates; the current filter applies as data arrives.
+        if (active && !abortRef.current) fetchEpisodes(false);
+    }, [active, lookbackDays, fetchEpisodes]);
 
     const toggleEpisode = (id: string) => {
         const next = new Set(selectedIds);
@@ -227,9 +267,18 @@ export function EpisodePickerStep({
         fetchEpisodes(true);
     };
 
-    const grouped = groupByDay(episodes);
-    const allSelected = selectedIds.size === episodes.length && episodes.length > 0;
-    const canProceed = !isLoading && episodes.some(ep => selectedIds.has(ep.id));
+    const grouped = useMemo(() => groupByDay(episodes), [episodes]);
+    const visibleSelection = episodes.filter(ep => selectedIds.has(ep.id));
+    const allSelected = visibleSelection.length === episodes.length && episodes.length > 0;
+    const proceed = () => {
+        if (visibleSelection.length !== selectedIds.size) {
+            onSelectedIdsChange(new Set(visibleSelection.map(ep => ep.id)));
+        }
+        onEpisodesResolved(episodes);
+        onNext();
+    };
+
+    if (!active) return null;
 
     return (
         <div className="flex w-full max-w-md flex-col gap-4">
@@ -250,12 +299,15 @@ export function EpisodePickerStep({
                     </select>
                     <button
                         onClick={forceRefresh}
+                        disabled={isLoading}
+                        aria-busy={isRefreshing}
                         aria-label={strings.episodePicker.refreshTitle}
                         title={strings.episodePicker.refreshTitle}
                         className="inline-flex h-11 w-11 items-center justify-center rounded-full text-zinc-400 transition-colors hover:text-white"
                     >
                         <svg
                             aria-hidden="true"
+                            className={isRefreshing ? 'text-[#1ed760] motion-safe:animate-spin' : undefined}
                             xmlns="http://www.w3.org/2000/svg"
                             width="20"
                             height="20"
@@ -273,7 +325,7 @@ export function EpisodePickerStep({
                         </svg>
                     </button>
                 </div>
-                {episodes.length > 0 && (
+                {!isLoading && episodes.length > 0 && (
                     <button
                         onClick={toggleAll}
                         className="min-h-[44px] rounded-md px-3 py-2 text-sm text-[#1ed760] transition-colors hover:text-green-300"
@@ -285,28 +337,39 @@ export function EpisodePickerStep({
 
             <p className="text-sm text-zinc-400">{strings.episodePicker.prompt}</p>
 
-            {isLoading ? (
-                <div
-                    role="status"
-                    aria-live="polite"
-                    aria-busy="true"
-                    className="flex flex-col gap-3"
-                >
-                    <span className="sr-only">{strings.episodePicker.prompt}</span>
+            {loadState === 'loading' && episodes.length === 0 && (
+                <div role="status" className="flex flex-col gap-3">
+                    <span className="sr-only">{strings.episodePicker.loading}</span>
                     {[1, 2, 3, 4].map(i => (
                         <div key={i} className="h-20 w-full animate-pulse rounded-lg bg-zinc-800 motion-reduce:animate-none" aria-hidden="true" />
                     ))}
                 </div>
-            ) : (
+            )}
+            {(!isLoading || episodes.length > 0) && (
                 <EpisodeList
                     groupedEpisodes={grouped}
                     checkedIds={selectedIds}
                     onToggleEpisode={toggleEpisode}
                     lookbackDays={lookbackDays}
+                    preserveScroll={isLoading}
                     onWidenLookback={
                         lookbackDays < 7 ? () => onLookbackChange((lookbackDays === 1 ? 3 : 7) as LookbackDays) : undefined
                     }
                 />
+            )}
+            {loadState === 'loading' && episodes.length > 0 && (
+                <div role="status" className="flex justify-center">
+                    <span aria-hidden="true" className="flex h-5 items-center gap-[3px]">
+                        {[0, -600, -300].map(delay => (
+                            <span
+                                key={delay}
+                                className="h-3 w-[3px] rounded-full bg-[#1ed760] even:h-4 motion-safe:animate-[equalizer_800ms_ease-in-out_infinite_alternate]"
+                                style={{ animationDelay: `${delay}ms` }}
+                            />
+                        ))}
+                    </span>
+                    <span className="sr-only">{strings.episodePicker.loading}</span>
+                </div>
             )}
 
             <div
@@ -314,12 +377,12 @@ export function EpisodePickerStep({
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button
-                    onClick={onNext}
-                    disabled={!canProceed}
+                    onClick={proceed}
+                    disabled={visibleSelection.length === 0}
                     className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-[#1ed760] py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
                 >
-                    {canProceed
-                        ? strings.episodePicker.nextWithCount(selectedIds.size)
+                    {visibleSelection.length > 0
+                        ? strings.episodePicker.nextWithCount(visibleSelection.length)
                         : strings.episodePicker.nextEmpty}
                 </button>
             </div>

@@ -56,7 +56,10 @@ interface LibraryResult {
     shows: SpotifyShow[];
 }
 
-const fetchAllShows = async (generation: number): Promise<LibraryResult> => {
+const fetchAllShows = async (
+    generation: number,
+    onPage: (shows: SpotifyShow[]) => void,
+): Promise<LibraryResult> => {
     const url = spotifyUrl('/me/shows');
     const token = await getValidAccessToken();
     if (isLoggedOut() || generation !== getAuthGeneration()) return { status: 'error', shows: [] };
@@ -71,7 +74,9 @@ const fetchAllShows = async (generation: number): Promise<LibraryResult> => {
             params: { limit, offset },
         });
         if (isLoggedOut() || generation !== getAuthGeneration()) return { status: 'error', shows: [] };
-        allShows.push(...response.data.items.map(item => item.show));
+        const page = response.data.items.map(item => item.show);
+        allShows.push(...page);
+        onPage(page);
         if (!response.data.next) break;
         offset += limit;
     }
@@ -79,12 +84,19 @@ const fetchAllShows = async (generation: number): Promise<LibraryResult> => {
     return { status: 'live', shows: allShows };
 };
 
-let pending: { generation: number; request: Promise<LibraryResult> } | undefined;
+type PageListener = (shows: SpotifyShow[]) => void;
+let pending: {
+    generation: number;
+    request: Promise<LibraryResult>;
+    pages: SpotifyShow[][];
+    listeners: Set<PageListener>;
+} | undefined;
 
+/** Read followed shows, optionally replaying and publishing live pages as they arrive. */
 export const GetMyShows = async (
-    options: { forceRefresh?: boolean } = {},
+    options: { forceRefresh?: boolean; onPage?: PageListener } = {},
 ): Promise<LibraryResult> => {
-    const { forceRefresh = false } = options;
+    const { forceRefresh = false, onPage } = options;
 
     if (USE_MY_SHOWS_CACHE && !forceRefresh) {
         const cached = readCache();
@@ -94,14 +106,26 @@ export const GetMyShows = async (
     }
 
     const generation = getAuthGeneration();
-    if (pending?.generation === generation) return pending.request;
-    const request = fetchAllShows(generation).catch((error: unknown): LibraryResult => {
+    if (pending?.generation === generation) {
+        if (onPage) {
+            pending.listeners.add(onPage);
+            for (const page of pending.pages) onPage(page);
+        }
+        return pending.request;
+    }
+    const pages: SpotifyShow[][] = [];
+    const listeners = new Set<PageListener>();
+    if (onPage) listeners.add(onPage);
+    const request = fetchAllShows(generation, page => {
+        pages.push(page);
+        for (const listener of listeners) listener(page);
+    }).catch((error: unknown): LibraryResult => {
         console.error('Error fetching shows:', error instanceof Error ? error.message : String(error));
         const stale = USE_MY_SHOWS_CACHE && generation === getAuthGeneration() && readCache();
         return stale ? { status: 'stale', shows: stale.shows } : { status: 'error', shows: [] };
     }).finally(() => {
-        if (pending?.generation === generation) pending = undefined;
+        if (pending?.request === request) pending = undefined;
     });
-    pending = { generation, request };
+    pending = { generation, request, pages, listeners };
     return request;
 };

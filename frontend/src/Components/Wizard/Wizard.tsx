@@ -311,17 +311,16 @@ export function Wizard() {
     return (
         <>
             <Title compact onLogout={handleLogout} />
-            {step === 'pick-episodes' && (
-                <EpisodePickerStep
-                    episodeCache={episodeCache}
-                    lookbackDays={lookbackDays}
-                    onLookbackChange={handleLookbackChange}
-                    selectedIds={selectedIds}
-                    onSelectedIdsChange={setSelectedIds}
-                    onEpisodesResolved={setResolvedEpisodes}
-                    onNext={() => setStep('pick-songs')}
-                />
-            )}
+            <EpisodePickerStep
+                active={step === 'pick-episodes'}
+                episodeCache={episodeCache}
+                lookbackDays={lookbackDays}
+                onLookbackChange={handleLookbackChange}
+                selectedIds={selectedIds}
+                onSelectedIdsChange={setSelectedIds}
+                onEpisodesResolved={setResolvedEpisodes}
+                onNext={() => setStep('pick-songs')}
+            />
 
             {step === 'pick-songs' && (
                 <SongSourceStep
