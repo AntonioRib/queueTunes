@@ -103,7 +103,7 @@ export function SongSourceStep({
         (source.kind === 'playlist' && (isLoading || !source.info || !source.url));
 
     return (
-        <div className="flex w-full max-w-md flex-col gap-4 pb-32">
+        <div className="flex w-full max-w-md flex-col gap-4">
             <p className="text-sm text-zinc-400">{strings.songSource.prompt}</p>
 
             <fieldset className="flex flex-col gap-2 rounded-lg bg-zinc-900 p-3">
@@ -236,7 +236,7 @@ export function SongSourceStep({
             )}
 
             <div
-                className="fixed inset-x-0 bottom-0 z-20 flex flex-col gap-2 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="sticky bottom-0 z-20 -mx-4 flex flex-col gap-2 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button

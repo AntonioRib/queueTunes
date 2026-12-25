@@ -62,4 +62,6 @@ from infrastructure adoption.
 
 Workflows target Azure Static Web Apps and App Service using your own resources and credentials. Automatic deployments require successful main-branch push CI and use its exact commit; PR previews are disabled. Manual backend deployment is main-only. Frontend output is `frontend/build/`.
 
+The deployed frontend displays its package version with the frontend deployment workflow's run number added to the patch component: package `0.0.3` and run `42` display `v0.0.45`. New workflow runs increment the number, though skipped runs can leave gaps and reruns retain the same number. Local builds display the package version alone; the package files are not changed by deployment.
+
 Before deploying, verify Azure uses Node 22 and configure the GitHub `Production` environment's approval/branch restrictions; these were unset at the October 1, 2026 check. Changing build/runtime configuration here does not update Azure settings. Keep `.env` files and backend cache data out of Git.

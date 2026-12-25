@@ -43,6 +43,7 @@ jobs:
         working-directory: frontend
         env:
           VITE_BACKEND_URL: ${{ vars.VITE_BACKEND_URL }}
+          VITE_RELEASE_NUMBER: ${{ github.run_number }}
           VITE_SPOTIFY_AUTH_URL: ${{ vars.VITE_SPOTIFY_AUTH_URL }}
           VITE_SPOTIFY_CLIENT_ID: ${{ vars.VITE_SPOTIFY_CLIENT_ID }}
           VITE_SPOTIFY_REDIRECT_URL: ${{ vars.VITE_SPOTIFY_REDIRECT_URL }}

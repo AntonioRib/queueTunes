@@ -2,6 +2,7 @@ import { StrictMode } from 'react';
 import { cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
 import { BrowserRouter } from 'react-router-dom';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import packageJson from '../../../package.json';
 
 vi.mock('axios', () => {
     const mockAxios = {
@@ -66,6 +67,25 @@ it('enters the wizard after a single callback exchange under Strict Mode', async
     expect(screen.getByText('Your podcasts. Your songs. Your mix.')).toBeInTheDocument();
     expect(screen.queryByRole('button', { name: 'Log in with Spotify' })).not.toBeInTheDocument();
     expect(axios.post).toHaveBeenCalledTimes(1);
+});
+
+it.each([42, 43])('increments the patch version for deployment run %i', async (runNumber) => {
+    vi.stubEnv('VITE_RELEASE_NUMBER', String(runNumber));
+    localStorage.setItem('access_token', JSON.stringify({ value: 'token', expiry: Date.now() + 60000 }));
+    const { default: App } = await import('../../App');
+    const [major, minor, patch] = packageJson.version.split('.');
+
+    render(<BrowserRouter><App /></BrowserRouter>);
+    expect(await screen.findByText(`v${major}.${minor}.${Number(patch) + runNumber}`)).toBeInTheDocument();
+});
+
+it('shows the package version without a build number locally', async () => {
+    vi.stubEnv('VITE_RELEASE_NUMBER', '');
+    localStorage.setItem('access_token', JSON.stringify({ value: 'token', expiry: Date.now() + 60000 }));
+    const { default: App } = await import('../../App');
+
+    render(<BrowserRouter><App /></BrowserRouter>);
+    expect(await screen.findByText(`v${packageJson.version}`)).toBeInTheDocument();
 });
 
 it('logs out from the header, clears account data and preserves preferences', async () => {

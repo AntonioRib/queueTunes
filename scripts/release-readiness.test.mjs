@@ -27,6 +27,13 @@ test('frontend-only deployment omits unused API build configuration', () => {
   assert.doesNotMatch(workflow, /^\s+(?:api_location|skip_api_build):/m);
 });
 
+test('frontend deployment injects its run number into the build', () => {
+  const workflow = read('.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml');
+  const buildStep = workflow.match(/- run: \|\n\s+npm run build\n[\s\S]*?(?=\n\s+- name: Upload frontend build)/)?.[0];
+  assert.ok(buildStep);
+  assert.match(buildStep, /VITE_RELEASE_NUMBER:\s*\$\{\{\s*github\.run_number\s*\}\}/);
+});
+
 test('frontend identity is limited to a successful build artifact deployment', () => {
   const workflow = read('.github/workflows/azure-static-web-apps-happy-ground-0d8a70103.yml');
   const build = workflow.match(/^  build:\n([\s\S]*?)(?=^  deploy:\n)/m)?.[1];

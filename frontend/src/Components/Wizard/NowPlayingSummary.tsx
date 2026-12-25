@@ -32,7 +32,7 @@ export function NowPlayingSummary({ episodes, songs, songsPerEpisode, onStartOve
     }
 
     return (
-        <div className="flex w-full max-w-md flex-col gap-4 pb-32">
+        <div className="flex w-full max-w-md flex-col gap-4">
             <div className="rounded-lg bg-green-950/40 p-4 text-center">
                 <h2 className="text-lg font-semibold text-green-300">{strings.nowPlaying.heading}</h2>
                 <p className="mt-1 text-xs text-zinc-400">
@@ -84,7 +84,7 @@ export function NowPlayingSummary({ episodes, songs, songsPerEpisode, onStartOve
             </SpotifyAttribution>
 
             <div
-                className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button

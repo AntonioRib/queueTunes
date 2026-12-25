@@ -232,7 +232,7 @@ export function EpisodePickerStep({
     const canProceed = !isLoading && episodes.some(ep => selectedIds.has(ep.id));
 
     return (
-        <div className="flex w-full max-w-md flex-col gap-4 pb-32">
+        <div className="flex w-full max-w-md flex-col gap-4">
             <div className="flex items-center justify-between">
                 <div className="flex items-center gap-2">
                     <label htmlFor="lookback-days" className="sr-only">
@@ -310,7 +310,7 @@ export function EpisodePickerStep({
             )}
 
             <div
-                className="fixed inset-x-0 bottom-0 z-20 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
+                className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
                 <button

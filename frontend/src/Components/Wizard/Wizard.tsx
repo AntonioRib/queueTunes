@@ -55,6 +55,9 @@ const readLookback = (): LookbackDays => {
  */
 export function Wizard() {
     const location = useLocation();
+    const releaseNumber = import.meta.env.VITE_RELEASE_NUMBER;
+    const [major, minor, patch] = packageJson.version.split('.');
+    const version = releaseNumber ? `${major}.${minor}.${Number(patch) + Number(releaseNumber)}` : packageJson.version;
 
     const [isLoggedIn, setIsLoggedIn] = useState<boolean | null>(null);
     const [step, setStep] = useState<WizardStep>('pick-episodes');
@@ -370,7 +373,7 @@ export function Wizard() {
                 />
             )}
 
-            <p className="mt-6 text-center text-xs text-zinc-500">{strings.wizard.version(packageJson.version)}</p>
+            <p className="mt-2 text-center text-xs text-zinc-500">{strings.wizard.version(version)}</p>
         </>
     );
 }
