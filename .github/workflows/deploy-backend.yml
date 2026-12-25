@@ -56,7 +56,7 @@ jobs:
           cp ../LICENSE LICENSE
 
       - name: Zip artifact for deployment
-        run: zip -qr release.zip server.js episodeCache.js package.json package-lock.json node_modules LICENSE THIRD_PARTY_NOTICES.txt
+        run: zip -qr release.zip server.js episodeCache.js episodeStore.js package.json package-lock.json node_modules LICENSE THIRD_PARTY_NOTICES.txt
 
       - name: Upload artifact for deployment job
         uses: actions/upload-artifact@v6

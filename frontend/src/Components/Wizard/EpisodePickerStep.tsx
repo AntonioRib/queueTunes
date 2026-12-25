@@ -1,7 +1,7 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { MutableRefObject, useCallback, useEffect, useRef, useState } from 'react';
 import toast from 'react-hot-toast';
 import { EpisodeWithShow, LookbackDays } from '../../Models/EpisodeWithShow';
-import { GetMyShows, SpotifyShow } from '../../Services/GetMyShows';
+import { GetMyShows } from '../../Services/GetMyShows';
 import { GetShowsEpisodesBatch } from '../../Services/GetShowsEpisodesBatch';
 import { HIDE_PLAYED_EPISODES } from '../../featureFlags';
 import { strings } from '../../strings';
@@ -10,6 +10,7 @@ import { EpisodeList, EpisodeGroup } from './EpisodeList';
 
 /** Props for {@link EpisodePickerStep}. */
 export interface EpisodePickerStepProps {
+    episodeCache: MutableRefObject<EpisodeCache | null>;
     lookbackDays: LookbackDays;
     onLookbackChange: (days: LookbackDays) => void;
     selectedIds: Set<string>;
@@ -21,7 +22,7 @@ export interface EpisodePickerStepProps {
 export const EPISODE_CACHE_KEY = 'wizard_episode_cache_v2';
 const CACHE_TTL_MS = 60 * 60 * 1000;
 
-interface EpisodeCache {
+export interface EpisodeCache {
     episodes: EpisodeWithShow[];
     timestamp: number;
 }
@@ -41,14 +42,13 @@ const readEpisodeCache = (): EpisodeCache | null => {
         }
         return parsed;
     } catch {
-        localStorage.removeItem(EPISODE_CACHE_KEY);
+        // Storage may be inaccessible, including attempts to clear the key.
         return null;
     }
 };
 
-const writeEpisodeCache = (episodes: EpisodeWithShow[]): void => {
+const writeEpisodeCache = (payload: EpisodeCache): void => {
     try {
-        const payload: EpisodeCache = { episodes, timestamp: Date.now() };
         if (!isLoggedOut()) localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify(payload));
     } catch {
         // non-fatal
@@ -100,7 +100,7 @@ const groupByDay = (episodes: EpisodeWithShow[]): EpisodeGroup[] => {
 /**
  * Wizard Step 1 — pick episodes.
  *
- * Reads followed shows via {@link GetMyShows} (with its 6h cache),
+ * Reads live followed-show counts via {@link GetMyShows},
  * batches per-show episode fetches via {@link GetShowsEpisodesBatch}
  * against the backend SWR cache, filters by the current lookback,
  * groups by relative day, and lets the user check episodes.
@@ -108,6 +108,7 @@ const groupByDay = (episodes: EpisodeWithShow[]): EpisodeGroup[] => {
  * Owns a 1h localStorage cache so switching lookback chips is instant.
  */
 export function EpisodePickerStep({
+    episodeCache,
     lookbackDays,
     onLookbackChange,
     selectedIds,
@@ -118,6 +119,9 @@ export function EpisodePickerStep({
     const [episodes, setEpisodes] = useState<EpisodeWithShow[]>([]);
     const [isLoading, setIsLoading] = useState(true);
     const abortRef = useRef<AbortController | null>(null);
+    const currentLookback = useRef(lookbackDays);
+    const selection = useRef(selectedIds);
+    useEffect(() => { selection.current = selectedIds; }, [selectedIds]);
 
     const fetchEpisodes = useCallback(
         async (forceFullRefresh: boolean) => {
@@ -125,73 +129,87 @@ export function EpisodePickerStep({
             const controller = new AbortController();
             abortRef.current = controller;
 
-            setIsLoading(true);
-            try {
-                const cached = readEpisodeCache();
-                if (!forceFullRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
-                    if (controller.signal.aborted) return;
-                    const filtered = filterAndSort(cached.episodes, lookbackDays);
-                    setEpisodes(filtered);
-                    onEpisodesResolved(filtered);
-                    setIsLoading(false);
-                    return;
-                }
-
-                const shows: SpotifyShow[] = await GetMyShows({ forceRefresh: forceFullRefresh });
-                if (controller.signal.aborted) return;
-                if (shows.length === 0) {
-                    setEpisodes([]);
-                    onEpisodesResolved([]);
-                    return;
-                }
-
-                const isIncremental = !forceFullRefresh && cached && cached.episodes.length > 0;
-                const episodesPerShow = isIncremental ? 2 : 5;
-
-                const showsById = new Map(shows.map(s => [s.id, s]));
-                const episodesByShow = await GetShowsEpisodesBatch(
-                    shows.map(s => s.id),
-                    episodesPerShow,
-                );
-                if (controller.signal.aborted) return;
-
-                const fresh: EpisodeWithShow[] = [];
-                for (const [showId, showEpisodes] of Object.entries(episodesByShow)) {
-                    const show = showsById.get(showId);
-                    if (!show) continue;
-                    showEpisodes.forEach(ep => {
-                        fresh.push({ ...ep, showId, showName: show.name, showImages: show.images });
-                    });
-                }
-
-                let all: EpisodeWithShow[];
-                if (isIncremental && cached) {
-                    const freshIds = new Set(fresh.map(ep => ep.id));
-                    const kept = cached.episodes.filter(ep => !freshIds.has(ep.id));
-                    all = [...fresh, ...kept];
-                } else {
-                    all = fresh;
-                }
-
-                writeEpisodeCache(all);
-                const filtered = filterAndSort(all, lookbackDays);
+            const cached = episodeCache.current ?? readEpisodeCache();
+            const display = (all: EpisodeWithShow[]) => {
+                const filtered = filterAndSort(all, currentLookback.current);
                 setEpisodes(filtered);
                 onEpisodesResolved(filtered);
+                const available = new Set(filtered.map(ep => ep.id));
+                const kept = new Set([...selection.current].filter(id => available.has(id)));
+                if (kept.size !== selection.current.size) onSelectedIdsChange(kept);
+            };
+            setIsLoading(true);
+            try {
+                if (!forceFullRefresh && cached && Date.now() - cached.timestamp < CACHE_TTL_MS) {
+                    episodeCache.current = cached;
+                    display(cached.episodes);
+                    return;
+                }
+
+                const library = await GetMyShows({ forceRefresh: true });
+                if (controller.signal.aborted) return;
+                if (library.status !== 'live') {
+                    if (cached) display(cached.episodes);
+                    toast.error(cached ? strings.episodePicker.incomplete : strings.episodePicker.fetchFailed);
+                    return;
+                }
+
+                const shows = library.shows.filter(show => show.total_episodes !== 0);
+                const showsById = new Map(shows.map(s => [s.id, s]));
+                const counts: Record<string, number> = {};
+                for (const show of shows) {
+                    if (show.total_episodes !== undefined) counts[show.id] = show.total_episodes;
+                }
+                const episodesByShow = await GetShowsEpisodesBatch([...showsById.keys()], 5, counts);
+                if (controller.signal.aborted) return;
+
+                const previous = new Map<string, EpisodeWithShow[]>();
+                for (const ep of cached?.episodes ?? []) {
+                    const list = previous.get(ep.showId) ?? [];
+                    list.push(ep);
+                    previous.set(ep.showId, list);
+                }
+                const all: EpisodeWithShow[] = [];
+                let complete = true;
+                for (const [showId, show] of showsById) {
+                    const result = episodesByShow[showId];
+                    const ok = result?.status === 'ok';
+                    if (!ok) complete = false;
+                    const items = ok ? result.episodes : previous.get(showId) ?? result?.episodes ?? [];
+                    for (const ep of items) {
+                        all.push({ ...ep, showId, showName: show.name, showImages: show.images });
+                    }
+                }
+
+                episodeCache.current = { episodes: all, timestamp: complete ? Date.now() : 0 };
+                writeEpisodeCache(episodeCache.current);
+                display(all);
+                if (!complete) toast.error(strings.episodePicker.incomplete);
             } catch (error) {
                 if (controller.signal.aborted) return;
+                if (cached) display(cached.episodes);
                 console.error('Error fetching episodes:', error);
                 toast.error(strings.episodePicker.fetchFailed);
             } finally {
-                if (!controller.signal.aborted) setIsLoading(false);
+                if (!controller.signal.aborted) {
+                    abortRef.current = null;
+                    setIsLoading(false);
+                }
             }
         },
-        [lookbackDays, onEpisodesResolved],
+        [episodeCache, onEpisodesResolved, onSelectedIdsChange],
     );
 
+    useEffect(() => () => {
+        abortRef.current?.abort();
+        abortRef.current = null;
+    }, []);
+
     useEffect(() => {
-        fetchEpisodes(false);
-        return () => abortRef.current?.abort();
-    }, [fetchEpisodes]);
+        currentLookback.current = lookbackDays;
+        // An active refresh covers all dates; filter its result instead of cancelling it.
+        if (!abortRef.current) fetchEpisodes(false);
+    }, [lookbackDays, fetchEpisodes]);
 
     const toggleEpisode = (id: string) => {
         const next = new Set(selectedIds);
@@ -206,13 +224,12 @@ export function EpisodePickerStep({
     };
 
     const forceRefresh = () => {
-        localStorage.removeItem(EPISODE_CACHE_KEY);
         fetchEpisodes(true);
     };
 
     const grouped = groupByDay(episodes);
     const allSelected = selectedIds.size === episodes.length && episodes.length > 0;
-    const canProceed = selectedIds.size > 0;
+    const canProceed = !isLoading && episodes.some(ep => selectedIds.has(ep.id));
 
     return (
         <div className="flex w-full max-w-md flex-col gap-4 pb-32">

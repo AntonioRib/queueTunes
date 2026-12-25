@@ -23,13 +23,22 @@ npm --prefix frontend test
 npm --prefix frontend run build
 node --check backend/server.js
 node --check backend/episodeCache.js
+node --test backend/episodeCache.test.js
 node --test scripts/release-readiness.test.mjs
 node scripts/generate-third-party-notices.mjs --check
 npm --prefix frontend audit
 npm --prefix backend audit
 ```
 
-After dependency changes, install both lockfiles and run `node scripts/generate-third-party-notices.mjs`. Keep the generated notices in distributions. The backend has syntax checks, not a configured test/lint suite.
+After dependency changes, install both lockfiles and run `node scripts/generate-third-party-notices.mjs`. Keep the generated notices in distributions.
+
+## Episode requests and storage
+
+The picker reuses its local list for one hour. On the next load or manual Refresh it reads live saved shows (50 per Spotify page), skips empty shows and sends counts in batches of up to 100 to the backend. No hourly job runs. Older clients still receive arrays. During a rollout the picker treats legacy arrays as incomplete because they cannot distinguish empty results from failures.
+
+The backend compares counts with the last successful episode page. New or changed shows need a lookup. With 85 nonempty shows, expect 87 Spotify reads on a cold load, 0 on a fresh browser hit, and 2 plus changed shows on a warm update, excluding authorization and retries. Existing records without counts need a first refresh. Counts can differ by market; repeated discrepancies and failures are backed off. After seven days, unchanged shows are checked again on access. Same-count replacements can fall outside the lookback before then. Run the backend test above and `npm --prefix frontend test -- EpisodePickerStep GetShowsEpisodesBatch` to check these paths without live Spotify calls.
+
+The shared `episodes.json` in `/home/data` (fallback `backend/data`) stores one compact list per show, normally ten episodes, not listening history. On startup and access, entries unused for 30 days are removed. The least recently used entries are evicted to keep serialized data within 25 MB. Allow another 25 MB during atomic replacement. Without persistent storage, a restart means a cold load. Use one writer per cache file.
 
 ## Spotify limitations
 

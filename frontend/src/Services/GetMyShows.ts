@@ -1,5 +1,5 @@
 import axios from 'axios';
-import { getValidAccessToken, isLoggedOut } from '../Utils/Login';
+import { getAuthGeneration, getValidAccessToken, isLoggedOut } from '../Utils/Login';
 import { spotifyUrl } from '../config/endpoints';
 import { USE_MY_SHOWS_CACHE } from '../featureFlags';
 
@@ -8,6 +8,7 @@ export interface SpotifyShow {
     name: string;
     images: { url: string; height: number; width: number }[];
     publisher: string;
+    total_episodes?: number;
 }
 
 interface SavedShowItem {
@@ -50,10 +51,16 @@ const writeCache = (shows: SpotifyShow[]): void => {
     }
 };
 
-const fetchAllShows = async (): Promise<SpotifyShow[]> => {
+interface LibraryResult {
+    status: 'live' | 'cached' | 'stale' | 'error';
+    shows: SpotifyShow[];
+}
+
+const fetchAllShows = async (generation: number): Promise<LibraryResult> => {
     const url = spotifyUrl('/me/shows');
     const token = await getValidAccessToken();
-    if (isLoggedOut()) return [];
+    if (isLoggedOut() || generation !== getAuthGeneration()) return { status: 'error', shows: [] };
+    if (!token) throw new Error('No Spotify access token available');
     const allShows: SpotifyShow[] = [];
     let offset = 0;
     const limit = 50;
@@ -63,42 +70,38 @@ const fetchAllShows = async (): Promise<SpotifyShow[]> => {
             headers: { Authorization: `Bearer ${token}` },
             params: { limit, offset },
         });
-        if (isLoggedOut()) return [];
+        if (isLoggedOut() || generation !== getAuthGeneration()) return { status: 'error', shows: [] };
         allShows.push(...response.data.items.map(item => item.show));
         if (!response.data.next) break;
         offset += limit;
     }
-    return allShows;
+    if (USE_MY_SHOWS_CACHE) writeCache(allShows);
+    return { status: 'live', shows: allShows };
 };
+
+let pending: { generation: number; request: Promise<LibraryResult> } | undefined;
 
 export const GetMyShows = async (
     options: { forceRefresh?: boolean } = {},
-): Promise<SpotifyShow[]> => {
+): Promise<LibraryResult> => {
     const { forceRefresh = false } = options;
 
     if (USE_MY_SHOWS_CACHE && !forceRefresh) {
         const cached = readCache();
         if (cached && Date.now() - cached.fetchedAt < CACHE_TTL_MS) {
-            return cached.shows;
+            return { status: 'cached', shows: cached.shows };
         }
     }
 
-    try {
-        const shows = await fetchAllShows();
-        if (USE_MY_SHOWS_CACHE) writeCache(shows);
-        return shows;
-    } catch (error: unknown) {
-        if (axios.isAxiosError(error)) {
-            console.error('Error fetching shows:', error.response?.data ?? error.message);
-        } else {
-            console.error('Error fetching shows:', error);
-        }
-        if (USE_MY_SHOWS_CACHE) {
-            // On failure, fall back to any cached value (even if expired) rather
-            // than returning an empty list.
-            const stale = readCache();
-            if (stale) return stale.shows;
-        }
-        return [];
-    }
+    const generation = getAuthGeneration();
+    if (pending?.generation === generation) return pending.request;
+    const request = fetchAllShows(generation).catch((error: unknown): LibraryResult => {
+        console.error('Error fetching shows:', error instanceof Error ? error.message : String(error));
+        const stale = USE_MY_SHOWS_CACHE && generation === getAuthGeneration() && readCache();
+        return stale ? { status: 'stale', shows: stale.shows } : { status: 'error', shows: [] };
+    }).finally(() => {
+        if (pending?.generation === generation) pending = undefined;
+    });
+    pending = { generation, request };
+    return request;
 };

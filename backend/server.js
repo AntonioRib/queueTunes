@@ -224,10 +224,9 @@ const getValidSpotifyToken = async () => {
   return fresh?.access_token || null;
 };
 
-// Batched episodes endpoint backed by SQLite + SWR cache. Replaces the
-// per-show fan-out that the frontend used to do directly against Spotify.
+// The picker opts into per-show status; older clients expect arrays.
 app.post("/api/shows/episodes", episodesLimiter, async (req, res) => {
-  const { showIds, limit } = req.body || {};
+  const { showIds, limit, episodeCounts = {}, includeStatus = false } = req.body || {};
 
   if (!Array.isArray(showIds) || showIds.length === 0) {
     return res.status(400).json({ error: "showIds must be a non-empty array" });
@@ -241,6 +240,12 @@ app.post("/api/shows/episodes", episodesLimiter, async (req, res) => {
     return res.status(400).json({ error: "showIds contains invalid IDs" });
   }
 
+  if (!episodeCounts || typeof episodeCounts !== "object" || Array.isArray(episodeCounts) ||
+      Object.entries(episodeCounts).some(([id, count]) =>
+        !showIds.includes(id) || !Number.isSafeInteger(count) || count < 0)) {
+    return res.status(400).json({ error: "Invalid episode counts" });
+  }
+
   let effectiveLimit = Number.isFinite(limit) ? Math.floor(limit) : 5;
   if (effectiveLimit < 1) effectiveLimit = 1;
   if (effectiveLimit > 50) effectiveLimit = 50;
@@ -250,6 +255,8 @@ app.post("/api/shows/episodes", episodesLimiter, async (req, res) => {
       showIds,
       effectiveLimit,
       getValidSpotifyToken,
+      episodeCounts,
+      includeStatus === true,
     );
     return res.json(data);
   } catch (err) {

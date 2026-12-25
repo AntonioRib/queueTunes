@@ -8,6 +8,14 @@ import { backendUrl } from '../config/endpoints';
  */
 const MAX_IDS_PER_REQUEST = 100;
 
+interface EpisodeResult {
+    status: 'ok' | 'stale' | 'error';
+    episodes: SpotifyEpisode[];
+}
+
+type Batch = Partial<Record<string, EpisodeResult>>;
+type BatchResponse = Partial<Record<string, EpisodeResult | (SpotifyEpisode | null)[]>>;
+
 /**
  * Split `arr` into chunks of at most `size` items. Preserves order.
  *
@@ -31,13 +39,25 @@ const chunk = <T,>(arr: T[], size: number): T[][] => {
 const requestChunk = async (
     showIds: string[],
     limit: number,
-): Promise<Record<string, SpotifyEpisode[]>> => {
+    counts: Record<string, number>,
+): Promise<Batch> => {
+    const episodeCounts = Object.fromEntries(showIds
+        .filter(id => Number.isSafeInteger(counts[id]) && counts[id] >= 0)
+        .map(id => [id, counts[id]]));
     try {
-        const response = await axios.post<Record<string, SpotifyEpisode[]>>(
+        const response = await axios.post<BatchResponse>(
             backendUrl('/api/shows/episodes'),
-            { showIds, limit },
+            { showIds, limit, episodeCounts, includeStatus: true },
         );
-        return response.data || {};
+        const batch: Batch = {};
+        for (const id of showIds) {
+            const result = response.data[id];
+            // Older servers return arrays even on failure; don't certify them as fresh.
+            batch[id] = Array.isArray(result)
+                ? { status: 'stale', episodes: result.filter(ep => ep !== null) }
+                : result;
+        }
+        return batch;
     } catch (error: unknown) {
         const msg = error instanceof Error ? error.message : String(error);
         console.error('Error fetching batched show episodes:', msg);
@@ -52,19 +72,17 @@ const requestChunk = async (
  *
  * @param showIds - Spotify show ids.
  * @param limit - Max episodes per show. Default 5.
- * @returns Map keyed by show id. Shows with no episodes (or a failed
- * chunk) are simply absent.
- * @example
- *   const byShow = await GetShowsEpisodesBatch(['abc', 'def'], 3);
- *   byShow.abc?.forEach(ep => console.log(ep.name));
+ * @param counts - Episode totals from the live saved-show pages.
+ * @returns Per-show status and episodes. A missing result means a failed chunk.
  */
 export const GetShowsEpisodesBatch = async (
     showIds: string[],
     limit: number = 5,
-): Promise<Record<string, SpotifyEpisode[]>> => {
+    counts: Record<string, number> = {},
+): Promise<Batch> => {
     if (showIds.length === 0) return {};
 
     const chunks = chunk(showIds, MAX_IDS_PER_REQUEST);
-    const results = await Promise.all(chunks.map(c => requestChunk(c, limit)));
+    const results = await Promise.all(chunks.map(c => requestChunk(c, limit, counts)));
     return Object.assign({}, ...results);
 };

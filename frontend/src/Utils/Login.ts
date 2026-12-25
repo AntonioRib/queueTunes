@@ -267,6 +267,7 @@ export const logOut = (): void => {
 
 /** Whether this page has explicitly ended its QueueTunes session. */
 export const isLoggedOut = (): boolean => loggedOut;
+export const getAuthGeneration = (): number => authGeneration;
 
 /**
  * Returns a valid access token, refreshing if expired.

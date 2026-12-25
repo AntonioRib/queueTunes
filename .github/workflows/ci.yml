@@ -77,3 +77,4 @@ jobs:
       - run: node ../scripts/generate-third-party-notices.mjs backend --check
       - run: node --check server.js
       - run: node --check episodeCache.js
+      - run: node --test episodeCache.test.js

@@ -16,7 +16,7 @@ import { MY_SHOWS_CACHE_KEY } from '../../Services/GetMyShows';
 import { ENABLE_DEVICE_PICKER } from '../../featureFlags';
 import { strings } from '../../strings';
 import { Title } from '../Title/Title';
-import { EPISODE_CACHE_KEY, EpisodePickerStep } from './EpisodePickerStep';
+import { EPISODE_CACHE_KEY, EpisodeCache, EpisodePickerStep } from './EpisodePickerStep';
 import { SongSourceStep, SongSource } from './SongSourceStep';
 import { PlayNowConfirm, SEEN_REPLACE_WARNING_KEY } from './PlayNowConfirm';
 import { BuildingState } from './BuildingState';
@@ -62,6 +62,7 @@ export function Wizard() {
     const [lookbackDays, setLookbackDays] = useState<LookbackDays>(readLookback);
     const [selectedIds, setSelectedIds] = useState<Set<string>>(new Set());
     const [resolvedEpisodes, setResolvedEpisodes] = useState<EpisodeWithShow[]>([]);
+    const episodeCache = useRef<EpisodeCache | null>(null);
 
     const [source, setSource] = useState<SongSource>({ kind: 'my-songs' });
     const [songsPerEpisode, setSongsPerEpisode] = useState(2);
@@ -276,6 +277,7 @@ export function Wizard() {
         loggedOutRef.current = true;
         abortRef.current?.abort();
         logOut();
+        episodeCache.current = null;
         localStorage.removeItem(MY_SHOWS_CACHE_KEY);
         localStorage.removeItem(EPISODE_CACHE_KEY);
         setIsLoggedIn(false);
@@ -308,6 +310,7 @@ export function Wizard() {
             <Title compact onLogout={handleLogout} />
             {step === 'pick-episodes' && (
                 <EpisodePickerStep
+                    episodeCache={episodeCache}
                     lookbackDays={lookbackDays}
                     onLookbackChange={handleLookbackChange}
                     selectedIds={selectedIds}

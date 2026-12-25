@@ -1,12 +1,14 @@
 // episodeCache.js
 // JSON-file-backed stale-while-revalidate cache for Spotify show episodes.
 // Avoids native dependencies so it runs on any Node version Azure picks.
-const fs = require("fs");
-const path = require("path");
 const axios = require("axios");
+const { createEpisodeStore } = require("./episodeStore");
+const store = createEpisodeStore();
 
 const FRESH_TTL_MS = 60 * 60 * 1000;
 const HARD_TTL_MS = 24 * 60 * 60 * 1000;
+const RECHECK_MS = 7 * HARD_TTL_MS;
+const MIN_INTERVAL_MS = 60000;
 
 // Always fetch at least this many episodes so cache entries are reusable
 // across requests that asked for fewer items.
@@ -17,64 +19,18 @@ const MAX_CONCURRENT_FETCHES = 5;
 
 const MAX_RETRIES = 3;
 
-// Disk-flush is debounced so a burst of writes only produces one fsync.
-const FLUSH_DEBOUNCE_MS = 500;
-
-const resolveDataDir = () => {
-  const primaryDir = "/home/data";
-  const fallbackDir = path.resolve(__dirname, "data");
-  try {
-    fs.mkdirSync(primaryDir, { recursive: true });
-    fs.accessSync(primaryDir, fs.constants.W_OK);
-    return primaryDir;
-  } catch (_err) {
-    fs.mkdirSync(fallbackDir, { recursive: true });
-    return fallbackDir;
-  }
+// A listener's market can disagree with the app-token catalog. Keep only
+// transient retry state; never use a browser count as the stored total.
+const guards = new Map();
+const guard = (id, state) => {
+  guards.delete(id);
+  guards.set(id, state);
+  if (guards.size > 10000) guards.delete(guards.keys().next().value);
 };
 
-const dataDir = resolveDataDir();
-const cachePath = path.join(dataDir, "episodes.json");
-const tmpPath = `${cachePath}.tmp`;
-
-// In-memory store: { [showId]: { limitUsed, episodes, fetchedAt } }
-let store = {};
-
-const loadFromDisk = () => {
-  try {
-    if (!fs.existsSync(cachePath)) return;
-    const raw = fs.readFileSync(cachePath, "utf8");
-    if (!raw) return;
-    const parsed = JSON.parse(raw);
-    if (parsed && typeof parsed === "object") {
-      store = parsed;
-    }
-  } catch (err) {
-    console.warn("Failed to load episode cache, starting empty:", err.message);
-    store = {};
-  }
-};
-loadFromDisk();
-
-let flushTimer = null;
-const flushSoon = () => {
-  if (flushTimer) return;
-  flushTimer = setTimeout(() => {
-    flushTimer = null;
-    try {
-      fs.writeFileSync(tmpPath, JSON.stringify(store));
-      fs.renameSync(tmpPath, cachePath);
-    } catch (err) {
-      console.warn("Failed to flush episode cache:", err.message);
-    }
-  }, FLUSH_DEBOUNCE_MS);
-};
-
-const readCache = (showId) => store[showId] || null;
-
-const writeCache = (showId, limitUsed, episodes) => {
-  store[showId] = { limitUsed, episodes, fetchedAt: Date.now() };
-  flushSoon();
+const retryDelay = (err) => {
+  const seconds = Number(err.response?.headers?.["retry-after"]);
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 2000;
 };
 
 // Tiny semaphore so we never have more than MAX_CONCURRENT_FETCHES outbound
@@ -113,109 +69,112 @@ const fetchFromSpotify = async (showId, limit, getToken) => {
           params: { limit },
         },
       );
-      return response.data.items || [];
+      if (!Array.isArray(response.data.items)) throw new Error("Invalid Spotify episode page");
+      return response.data;
     } catch (err) {
       const status = err.response?.status;
       if (status === 429 && attempt < MAX_RETRIES - 1) {
-        const retryAfter = Number(err.response.headers["retry-after"] || 2);
-        await sleep(retryAfter * 1000);
+        await sleep(retryDelay(err));
         continue;
       }
       throw err;
     }
   }
-  return [];
 };
 
 // Coalesce concurrent refreshes for the same show.
 const inFlight = new Map();
 
-const refreshShow = (showId, limit, getToken) => {
+const refreshShow = (showId, limit, getToken, hint) => {
   const existing = inFlight.get(showId);
-  if (existing) return existing;
+  if (existing) {
+    if (existing.limit >= limit) return existing.promise;
+    // Wait for the smaller write before fetching deeper so it cannot overwrite us.
+    return existing.promise.then(() => refreshShow(showId, limit, getToken, hint));
+  }
 
   const promise = (async () => {
     await acquire();
     try {
-      const episodes = await fetchFromSpotify(showId, limit, getToken);
-      writeCache(showId, limit, episodes);
-      return episodes;
+      const page = await fetchFromSpotify(showId, limit, getToken);
+      const total = Number.isSafeInteger(page.total) && page.total >= 0 ? page.total : undefined;
+      const previous = guards.get(showId);
+      guards.delete(showId);
+      if (hint !== undefined && total !== undefined && hint !== total) {
+        const hints = previous?.total === total ? previous.hints : new Map();
+        hints.delete(hint);
+        hints.set(hint, Date.now() + HARD_TTL_MS);
+        if (hints.size > 8) hints.delete(hints.keys().next().value);
+        guard(showId, { total, hints });
+      }
+      return store.set(showId, limit, page.items, total);
+    } catch (err) {
+      const previous = guards.get(showId)?.delay || 0;
+      const delay = Math.min(FRESH_TTL_MS, Math.max(MIN_INTERVAL_MS, previous * 2));
+      guard(showId, { delay, until: Date.now() + Math.max(delay, retryDelay(err)) });
+      throw err;
     } finally {
       release();
       inFlight.delete(showId);
     }
   })();
 
-  inFlight.set(showId, promise);
+  inFlight.set(showId, { limit, promise });
   return promise;
 };
 
 const sliceEpisodes = (episodes, limit) =>
   Array.isArray(episodes) ? episodes.slice(0, limit) : [];
 
-// Resolve one show:
-//  - fresh cache (age < FRESH_TTL): serve cache
-//  - stale-but-warm (FRESH_TTL <= age < HARD_TTL): serve cache, refresh in bg
-//  - expired / missing / limit-too-small: block on a refresh; fall back to
-//    stale cache on failure if we have any.
-const resolveShow = async (showId, requestedLimit, getToken) => {
+const resolveShow = async (showId, requestedLimit, getToken, hint, detailed) => {
   const fetchLimit = Math.max(requestedLimit, MIN_CACHE_LIMIT);
-  const cached = readCache(showId);
+  const cached = store.get(showId);
   const now = Date.now();
+  const state = guards.get(showId);
+  const result = (status, episodes = cached?.episodes) => ({
+    status, episodes: sliceEpisodes(episodes, requestedLimit),
+  });
+  const fallback = () => result(cached ? "stale" : "error");
+  if (state?.delay && now < state.until) return fallback();
 
   if (cached && cached.limitUsed >= requestedLimit) {
     const age = now - cached.fetchedAt;
-    if (age < FRESH_TTL_MS) {
-      return sliceEpisodes(cached.episodes, requestedLimit);
-    }
-    if (age < HARD_TTL_MS) {
-      // Stale-while-revalidate: serve immediately, refresh in background.
+    if (hint !== undefined && cached.total !== undefined) {
+      const checkedUntil = state?.hints?.get(hint) ?? 0;
+      if (age < RECHECK_MS && (hint === cached.total || now < checkedUntil)) return result("ok");
+      if (age < MIN_INTERVAL_MS) return fallback();
+    } else if (age < FRESH_TTL_MS) {
+      return result("ok");
+    } else if (!detailed && age < HARD_TTL_MS) {
+      // Keep stale-while-revalidate for older clients.
       refreshShow(showId, fetchLimit, getToken).catch((err) => {
         console.warn(
           `Background refresh failed for show ${showId}:`,
           err.message || err,
         );
       });
-      return sliceEpisodes(cached.episodes, requestedLimit);
+      return result("stale");
     }
   }
 
   try {
-    const episodes = await refreshShow(showId, fetchLimit, getToken);
-    return sliceEpisodes(episodes, requestedLimit);
+    return result("ok", await refreshShow(showId, fetchLimit, getToken, hint));
   } catch (err) {
-    if (cached) {
-      console.warn(
-        `Spotify fetch failed for show ${showId}; serving stale cache:`,
-        err.message || err,
-      );
-      return sliceEpisodes(cached.episodes, requestedLimit);
-    }
-    throw err;
+    console.warn(`Spotify fetch failed for show ${showId}:`, err.message);
+    return fallback();
   }
 };
 
-const getEpisodesForShows = async (showIds, limit, getToken) => {
-  const result = {};
-  const settlements = await Promise.allSettled(
-    showIds.map((id) => resolveShow(id, limit, getToken)),
-  );
-  settlements.forEach((s, idx) => {
-    const id = showIds[idx];
-    if (s.status === "fulfilled") {
-      result[id] = s.value;
-    } else {
-      console.warn(
-        `No episodes available for show ${id}:`,
-        s.reason?.message || s.reason,
-      );
-      result[id] = [];
-    }
-  });
-  return result;
+const getEpisodesForShows = async (showIds, limit, getToken, counts = {}, detailed = false) => {
+  const entries = await Promise.all(showIds.map(async (id) => {
+    const hint = Object.hasOwn(counts, id) ? counts[id] : undefined;
+    const data = await resolveShow(id, limit, getToken, hint, detailed);
+    return [id, detailed ? data : data.episodes];
+  }));
+  return Object.fromEntries(entries);
 };
 
 module.exports = {
   getEpisodesForShows,
-  _cachePath: cachePath,
+  _cachePath: store.file,
 };
