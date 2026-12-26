@@ -20,6 +20,8 @@ const formatDuration = (ms: number): string => {
 export interface EpisodeCardProps {
     episode: EpisodeWithShow;
     isChecked: boolean;
+    position?: number;
+    total?: number;
     onToggle: (id: string) => void;
 }
 
@@ -27,7 +29,7 @@ export interface EpisodeCardProps {
  * Single row in the Step 1 episode picker: show art + episode title +
  * show name + duration + checkbox.
  */
-export function EpisodeCard({ episode, isChecked, onToggle }: EpisodeCardProps) {
+export function EpisodeCard({ episode, isChecked, position, total, onToggle }: EpisodeCardProps) {
     const smallestShowImg = episode.showImages?.[episode.showImages.length - 1]?.url;
     const smallestEpImg = episode.images?.[episode.images.length - 1]?.url;
     const episodeUrl = spotifyLink('episode', episode.id);
@@ -45,13 +47,26 @@ export function EpisodeCard({ episode, isChecked, onToggle }: EpisodeCardProps) 
                     isChecked ? 'border-[#1ed760] bg-green-950/30' : 'border-transparent bg-zinc-800'
                 }`}
             >
-                <input
-                    type="checkbox"
-                    checked={isChecked}
-                    onChange={() => onToggle(episode.id)}
-                    aria-label={strings.episodePicker.selectEpisode(episode.name)}
-                    className="h-5 w-5 shrink-0 accent-[#1ed760]"
-                />
+                <span className="grid shrink-0 place-items-center">
+                    <input
+                        type="checkbox"
+                        checked={isChecked}
+                        onChange={() => onToggle(episode.id)}
+                        aria-label={strings.episodePicker.selectEpisode(episode.name)}
+                        aria-describedby={position ? `position-${episode.id}` : undefined}
+                        className={`col-start-1 row-start-1 h-6 w-full min-w-6 cursor-pointer accent-[#1ed760] ${
+                            position ? 'appearance-none rounded bg-[#1ed760]' : ''
+                        }`}
+                    />
+                    {position && total && (
+                        <>
+                            <span aria-hidden="true" className="pointer-events-none col-start-1 row-start-1 px-1 text-xs font-bold tabular-nums text-black">
+                                {position}
+                            </span>
+                            <span id={`position-${episode.id}`} className="sr-only">{strings.episodeOrder.position(position, total)}</span>
+                        </>
+                    )}
+                </span>
                 {imageUrl && (
                     <SpotifyContentLink
                         href={smallestShowImg ? showUrl : episodeUrl}

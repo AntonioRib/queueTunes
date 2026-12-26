@@ -2,6 +2,8 @@
 
 Mix Spotify podcast episodes with music: pick episodes, choose saved songs or a playlist, then **Play now** on a Spotify Connect device. This replaces your current playback.
 
+Episodes play in the order you select them. **Select all** adds the remaining episodes newest first. With two or more selected, use **Edit order** above **Next** to drag episodes, move them with the arrows, or tap the green arrow with a bar to move an episode to the top. **Done** saves the order; **Cancel** discards edits.
+
 [Open the app](https://queuetun.es/) — available to anyone with Spotify Premium. Sign in and connect a Spotify device to play.
 
 Use **Log out** in the header to end your QueueTunes session on this browser. Spotify playback continues, and your Spotify browser session remains signed in.

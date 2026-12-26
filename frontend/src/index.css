@@ -2,6 +2,10 @@
 @tailwind components;
 @tailwind utilities;
 
+@keyframes episode-order-slide {
+  from { transform: translateY(100%); }
+}
+
 @keyframes equalizer {
   to { transform: scaleY(0.3); }
 }

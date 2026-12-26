@@ -22,6 +22,7 @@ import { PlayNowConfirm, SEEN_REPLACE_WARNING_KEY } from './PlayNowConfirm';
 import { BuildingState } from './BuildingState';
 import { NowPlayingSummary } from './NowPlayingSummary';
 import { DevicePickerModal } from './DevicePickerModal';
+import { orderedSelection } from './orderedSelection';
 import packageJson from '../../../package.json';
 
 /** Discrete steps of the wizard. */
@@ -145,7 +146,7 @@ export function Wizard() {
 
     const doPlay = async (deviceId?: string): Promise<void> => {
         if (loggedOutRef.current) return;
-        const episodes = resolvedEpisodes.filter(ep => selectedIds.has(ep.id));
+        const episodes = orderedSelection(resolvedEpisodes, selectedIds);
         if (episodes.length === 0) {
             toast.error(strings.wizard.pickEpisodeFirst);
             setStep('pick-episodes');
@@ -204,7 +205,7 @@ export function Wizard() {
         }
         playCooldownRef.current = now;
 
-        const episodes = resolvedEpisodes.filter(ep => selectedIds.has(ep.id));
+        const episodes = orderedSelection(resolvedEpisodes, selectedIds);
         if (episodes.length === 0) {
             toast.error(strings.wizard.pickEpisodeFirst);
             return;

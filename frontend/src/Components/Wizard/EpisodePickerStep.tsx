@@ -8,6 +8,8 @@ import { HIDE_PLAYED_EPISODES } from '../../featureFlags';
 import { strings } from '../../strings';
 import { isLoggedOut } from '../../Utils/Login';
 import { EpisodeList, EpisodeGroup } from './EpisodeList';
+import { orderedSelection } from './orderedSelection';
+import { EpisodeOrderDialog } from './EpisodeOrderDialog';
 
 /** Props for {@link EpisodePickerStep}. */
 export interface EpisodePickerStepProps {
@@ -122,6 +124,10 @@ export function EpisodePickerStep({
     onNext,
 }: EpisodePickerStepProps) {
     const [allEpisodes, setAllEpisodes] = useState<EpisodeWithShow[]>([]);
+    const [editingOrder, setEditingOrder] = useState(false);
+    const nextButton = useRef<HTMLButtonElement>(null);
+    const lookbackSelect = useRef<HTMLSelectElement>(null);
+    const closeOrder = useCallback(() => setEditingOrder(false), []);
     const [loadState, setLoadState] = useState<'loading' | 'refreshing' | 'idle'>('loading');
     const isLoading = loadState !== 'idle';
     const isRefreshing = loadState === 'refreshing';
@@ -276,10 +282,10 @@ export function EpisodePickerStep({
     };
 
     const toggleAll = () => {
-        if (selectedIds.size === episodes.length) onSelectedIdsChange(new Set());
+        if (allSelected) onSelectedIdsChange(new Set());
         else {
             metrics?.selection();
-            onSelectedIdsChange(new Set(episodes.map(ep => ep.id)));
+            onSelectedIdsChange(new Set([...selectedIds, ...episodes.map(ep => ep.id)]));
         }
     };
 
@@ -288,8 +294,22 @@ export function EpisodePickerStep({
     };
 
     const grouped = useMemo(() => groupByDay(episodes), [episodes]);
-    const visibleSelection = episodes.filter(ep => selectedIds.has(ep.id));
+    const visibleSelection = orderedSelection(episodes, selectedIds);
     const allSelected = visibleSelection.length === episodes.length && episodes.length > 0;
+    useEffect(() => {
+        if (editingOrder && visibleSelection.length < 2) {
+            // The Edit order trigger disappeared, so the dialog cannot restore focus to it.
+            (visibleSelection.length ? nextButton : lookbackSelect).current?.focus();
+        }
+    }, [editingOrder, visibleSelection.length]);
+
+    const saveOrder = (ids: Set<string>) => {
+        // While refreshing, temporarily hidden picks keep their slots until pruning settles.
+        const reordered = [...ids];
+        let index = 0;
+        onSelectedIdsChange(new Set(Array.from(selectedIds, id => ids.has(id) ? reordered[index++] : id)));
+        closeOrder();
+    };
     const proceed = () => {
         if (visibleSelection.length !== selectedIds.size) {
             onSelectedIdsChange(new Set(visibleSelection.map(ep => ep.id)));
@@ -308,6 +328,7 @@ export function EpisodePickerStep({
                         {strings.episodePicker.prompt}
                     </label>
                     <select
+                        ref={lookbackSelect}
                         id="lookback-days"
                         value={lookbackDays}
                         onChange={e => onLookbackChange(Number(e.target.value) as LookbackDays)}
@@ -368,7 +389,7 @@ export function EpisodePickerStep({
             {(!isLoading || episodes.length > 0) && (
                 <EpisodeList
                     groupedEpisodes={grouped}
-                    checkedIds={selectedIds}
+                    checkedIds={new Set(visibleSelection.map(ep => ep.id))}
                     onToggleEpisode={toggleEpisode}
                     lookbackDays={lookbackDays}
                     preserveScroll={isLoading}
@@ -396,7 +417,17 @@ export function EpisodePickerStep({
                 className="sticky bottom-0 z-20 -mx-4 bg-gradient-to-t from-black via-black to-transparent px-4 pt-4"
                 style={{ paddingBottom: 'calc(1rem + env(safe-area-inset-bottom))' }}
             >
+                {visibleSelection.length > 1 && (
+                    <button
+                        className="mx-auto mb-2 block min-h-[44px] rounded-full bg-zinc-900 px-5 text-sm font-semibold text-[#1ed760] hover:bg-zinc-800"
+                        aria-haspopup="dialog"
+                        onClick={() => setEditingOrder(true)}
+                    >
+                        {strings.episodeOrder.edit}
+                    </button>
+                )}
                 <button
+                    ref={nextButton}
                     onClick={proceed}
                     disabled={visibleSelection.length === 0}
                     className="mx-auto block w-full max-w-md min-h-[44px] rounded-full bg-[#1ed760] py-3 font-semibold text-black transition-colors hover:bg-green-400 disabled:bg-zinc-700 disabled:text-zinc-400"
@@ -406,6 +437,13 @@ export function EpisodePickerStep({
                         : strings.episodePicker.nextEmpty}
                 </button>
             </div>
+            {editingOrder && (
+                <EpisodeOrderDialog
+                    episodes={visibleSelection}
+                    onCancel={closeOrder}
+                    onSave={saveOrder}
+                />
+            )}
         </div>
     );
 }

@@ -37,6 +37,90 @@ afterEach(() => {
     vi.useRealTimers();
 });
 
+it('appends remaining episodes on Select all without resetting tap order', async () => {
+    const episodes = ['A', 'B', 'C'].map((id, i) => ({
+        ...episode(id, 'show'), release_date: new Date(Date.now() - i * hour).toISOString(),
+    }));
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), episodes }));
+    const props = picker(new Set(['C', 'A']));
+    render(<EpisodePickerStep {...props} />);
+    fireEvent.click(await screen.findByText('Select all'));
+    expect([...props.onSelectedIdsChange.mock.lastCall![0]]).toEqual(['C', 'A', 'B']);
+});
+
+it('numbers picks without moving feed rows and only commits edits on Done', async () => {
+    const episodes = ['A', 'B', 'C'].map((id, i) => ({
+        ...episode(id, 'show'), release_date: new Date(Date.now() - i * hour).toISOString(),
+    }));
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), episodes }));
+    const props = picker();
+    function Picker() {
+        const [ids, setIds] = useState(new Set<string>());
+        return <EpisodePickerStep {...props} selectedIds={ids} onSelectedIdsChange={setIds} />;
+    }
+    render(<Picker />);
+    const [a, b, c] = await screen.findAllByRole('checkbox');
+    fireEvent.click(c);
+    expect(screen.queryByText('Edit order')).not.toBeInTheDocument();
+    fireEvent.click(a);
+    expect(c).toHaveAccessibleDescription('Plays 1 of 2');
+    expect(a).toHaveAccessibleDescription('Plays 2 of 2');
+    const edit = screen.getByText('Edit order');
+    edit.focus();
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByLabelText('Move A to top'));
+    fireEvent.keyDown(screen.getByRole('dialog'), { key: 'Escape' });
+    expect(edit).toHaveFocus();
+    expect(c).toHaveAccessibleDescription('Plays 1 of 2');
+    fireEvent.click(edit);
+    fireEvent.click(screen.getByLabelText('Move A to top'));
+    fireEvent.click(screen.getByText('Done'));
+    expect(a).toHaveAccessibleDescription('Plays 1 of 2');
+    fireEvent.click(a);
+    fireEvent.click(a);
+    expect(a).toHaveAccessibleDescription('Plays 2 of 2');
+    expect(screen.getAllByRole('checkbox')).toEqual([a, b, c]);
+});
+
+it('keeps hidden picks in their slots when editing during a pending refresh', async () => {
+    const older = { ...episode('older', 'show'), release_date: new Date(Date.now() - 48 * hour).toISOString() };
+    const episodes = [episode('A', 'show'), older, episode('B', 'show')];
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: 0, episodes }));
+    const pending = Promise.withResolvers<{ data: object }>();
+    vi.spyOn(axios, 'get').mockReturnValueOnce(pending.promise);
+    const props = picker(new Set(['A', 'older', 'B']));
+    function Picker() {
+        const [selectedIds, onSelectedIdsChange] = useState(props.selectedIds);
+        const [lookbackDays, onLookbackChange] = useState<LookbackDays>(7);
+        return <EpisodePickerStep {...props} {...{ selectedIds, onSelectedIdsChange, lookbackDays, onLookbackChange }} />;
+    }
+    render(<Picker />);
+    const filter = screen.getByRole('combobox');
+    fireEvent.change(filter, { target: { value: '1' } });
+    fireEvent.click(screen.getByText('Edit order'));
+    fireEvent.click(screen.getByLabelText('Move B to top'));
+    fireEvent.click(screen.getByText('Done'));
+    fireEvent.change(filter, { target: { value: '7' } });
+    expect(screen.getByLabelText('Select older')).toBeChecked();
+    expect(screen.getByLabelText('Select older')).toHaveAccessibleDescription('Plays 2 of 3');
+    expect(screen.getByLabelText('Select B')).toHaveAccessibleDescription('Plays 1 of 3');
+    expect(screen.getByLabelText('Select A')).toHaveAccessibleDescription('Plays 3 of 3');
+    await act(async () => pending.resolve({ data: { items: [], next: null } }));
+});
+
+it('returns focus to Next when only one selected episode remains', () => {
+    const episodes = [episode('A', 'show'), episode('B', 'show')];
+    localStorage.setItem(EPISODE_CACHE_KEY, JSON.stringify({ timestamp: Date.now(), episodes }));
+    const props = picker(new Set(['A', 'B']));
+    const { rerender } = render(<EpisodePickerStep {...props} />);
+    const edit = screen.getByText('Edit order');
+    edit.focus();
+    fireEvent.click(edit);
+    rerender(<EpisodePickerStep {...props} selectedIds={new Set(['A'])} />);
+    expect(screen.queryByRole('dialog')).not.toBeInTheDocument();
+    expect(screen.getByText(/^Next/)).toHaveFocus();
+});
+
 const captureMetrics = () => {
     vi.stubEnv('VITE_APPINSIGHTS_KEY', '11111111-2222-3333-4444-555555555555');
     vi.stubEnv('VITE_APPINSIGHTS_ENDPOINT', 'https://westus-0.in.applicationinsights.azure.com/');

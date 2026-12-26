@@ -71,6 +71,7 @@ function renderList({
     lookbackDays,
     onWidenLookback,
 }: EpisodeListProps, list: Ref<HTMLDivElement>) {
+    const positions = new Map(Array.from(checkedIds, (id, index) => [id, index + 1]));
     const isEmpty = groupedEpisodes.length === 0 || groupedEpisodes.every(g => g.episodes.length === 0);
     if (isEmpty) {
         return (
@@ -108,6 +109,8 @@ function renderList({
                                         key={ep.id}
                                         episode={ep}
                                         isChecked={checkedIds.has(ep.id)}
+                                        position={positions.get(ep.id)}
+                                        total={positions.size}
                                         onToggle={onToggleEpisode}
                                     />
                                 ))}
