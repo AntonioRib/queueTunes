@@ -34,3 +34,4 @@ frontend/build/
 /infra/*.bicepparam
 !/infra/example.bicepparam
 /infra/*.json
+/infra/dashboards/*.local.json

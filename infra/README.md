@@ -18,6 +18,31 @@ application code. Application releases use the CI-gated GitHub workflows.
 `modules/domain.bicep` models DNS records and custom-domain bindings and can
 also be deployed separately. The baseline defaults to `domainStage: 'none'`.
 
+## Azure Portal dashboard
+
+Do not upload the [Episode health template](dashboards/episode-health.json.template)
+directly. Azure does not replace `__SUBSCRIPTION_ID__` and tiles can return 404.
+From the repo root, with the QueueTunes subscription selected in Azure CLI:
+
+```sh
+subscription=$(az account show --query id -o tsv) &&
+  test -n "$subscription" &&
+  sed "s/__SUBSCRIPTION_ID__/$subscription/g" infra/dashboards/episode-health.json.template > infra/dashboards/episode-health.local.json
+```
+
+In Azure Portal, use **Dashboard → Upload** with `infra/dashboards/episode-health.local.json`
+in the same directory and subscription as the QueueTunes resources. Keep both
+files locally; only the template belongs in Git. The generated `*.local.json`
+copy is ignored. Uploading does not configure telemetry. If tiles show
+404, check that the portal account can open both `queuetunes-logs` and
+`QueueTunesFrontend` directly and that the subscription filter includes them.
+
+The picker charts use `AppEvents`. The server charts require the backend's
+JSON console logs in `AppServiceConsoleLogs` in the same workspace. Confirm
+ingestion and costs before enabling any export. Blank charts are not zeroes.
+For startup comparisons, include the last successful save before restart
+in the selected time range. See the [runbook](../docs/runbook.md) for metrics.
+
 ## Deployment
 
 Infrastructure changes are applied locally with Azure CLI, not by CI. Copy

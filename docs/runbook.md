@@ -22,8 +22,10 @@ npm --prefix frontend run lint
 npm --prefix frontend test
 npm --prefix frontend run build
 node --check backend/server.js
-node --check backend/episodeCache.js
-node --test backend/episodeCache.test.js
+node --check backend/src/episodeCache.js
+node --check backend/src/episodeStore.js
+node --check backend/src/telemetry/episodeTelemetry.js
+node --test backend/test/episodeCache.test.js
 node --test scripts/release-readiness.test.mjs
 node scripts/generate-third-party-notices.mjs --check
 npm --prefix frontend audit
@@ -39,6 +41,19 @@ The picker reuses its local list for one hour. On the next load or manual Refres
 The backend compares counts with the last successful episode page. New or changed shows need a lookup. With 85 nonempty shows, expect 87 Spotify reads on a cold load, 0 on a fresh browser hit, and 2 plus changed shows on a warm update, excluding authorization and retries. Existing records without counts need a first refresh. Counts can differ by market; repeated discrepancies and failures are backed off. After seven days, unchanged shows are checked again on access. Same-count replacements can fall outside the lookback before then. Run the backend test above and `npm --prefix frontend test -- EpisodePickerStep GetShowsEpisodesBatch` to check these paths without live Spotify calls.
 
 The shared `episodes.json` in `/home/data` (fallback `backend/data`) stores one compact list per show, normally ten episodes, not listening history. On startup and access, entries unused for 30 days are removed. The least recently used entries are evicted to keep serialized data within 25 MB. Allow another 25 MB during atomic replacement. Without persistent storage, a restart means a cold load. Use one writer per cache file.
+
+### Backend episode diagnostics
+
+Filter server logs by the JSON `event` field. These fixed-field summaries contain no show or listener identifiers, paths, tokens or response bodies. They are independent of optional browser telemetry.
+
+- `episodeRecovery` runs once at startup. `storage` is `home` (`/home/data`), `fallback` (`backend/data`) or `custom` (tests). `outcome` is `loaded`, `missing`, `invalid` or `readFailed`. Compare `fileBytes` with `restored` entries and `restoredBytes` (compact JSON including braces). `discarded` counts rejected records, including invalid, expired and size exclusions. `discardedBytes` measures their reserialized UTF-8 keys and values, excluding outer braces and separators, not bytes saved by compaction. Unknown counts or sizes are null.
+- `episodeFlush` reports `written` only after atomic replacement, or `failed` with the attempted snapshot's `entries` and `bytes`. `writes`, `writeFailures`, `expired`, `capacityEvictions` and `oversized` are cumulative per store since startup, including startup pruning. Use differences, not sums. Read touches and startup compaction also schedule writes; a write is not evidence of a Spotify fetch.
+- `episodeBatch` covers one backend call, not a whole picker load. Sum `hits` and `shows` separately for the hit rate. Hits include `freshHits` (age only), `guardedHits` (known market discrepancy), and otherwise matching counts. Other decisions are `cold`, `deeper`, `changed`, `recheck` (seven days), `noHint` or `noTotal` (age expired), `backoff` (prior failure) and `throttled` (minimum interval). `joined` overlaps these decisions: the caller reused an in-flight page. `stale` and `errors` count returned fallback results; `refreshFailures` counts failed underlying refreshes, including token failures.
+- Only the initiating batch counts actual episode `attempts`; subtract `retries` for initial reads. `rateLimited` counts all 429 responses, including terminal ones. `maxRetryAfterMs` is the longest positive numeric Retry-After converted from seconds, or null. Take the **maximum**, not sum, of `peakAttempts30s`: each batch samples the process-wide trailing 30 seconds at its own attempt starts (zero without attempts). This excludes token, saved-show and other Spotify traffic; it is not an app-wide quota. Divide summed `upstreamMs` by summed attempts for mean request latency, excluding retry sleeps. Parallel calls overlap, so this sum can exceed `durationMs`, the batch's elapsed response preparation time including queueing. Legacy `background` refreshes delay the log, not the response.
+
+**Natural idle check (only after a separately approved deployment):** F1 has one worker and Always On off. Persistence is unverified. Use a normal picker Refresh and note the last `written` snapshot after the 500 ms debounce. Let the app idle naturally without probes or forced restarts. On the next normal visit use Refresh to bypass the browser cache. Look for a new `episodeRecovery` before the new batches; without one, a warm response does not demonstrate restart recovery. Compare storage, restored entries and bytes to the previous successful snapshot, accounting for discards and intervening traffic. A storage category alone does not prove durability. Check failures and missing or invalid files before attributing cold reads to eviction.
+
+For 85 unchanged eligible shows within seven days, the mocked backend baseline is 85 initial reads cold, zero warm or after matching recovery, and one for one changed count after the minimum interval. Concurrent identical requests share reads. Compare across all batches, excluding retries and the two browser saved-show reads.
 
 ## Optional episode metrics
 

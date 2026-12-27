@@ -3,7 +3,9 @@
 // Avoids native dependencies so it runs on any Node version Azure picks.
 const axios = require("axios");
 const { createEpisodeStore } = require("./episodeStore");
+const { createBatchReporter } = require("./telemetry/episodeTelemetry");
 const store = createEpisodeStore();
+const startBatch = createBatchReporter();
 
 const FRESH_TTL_MS = 60 * 60 * 1000;
 const HARD_TTL_MS = 24 * 60 * 60 * 1000;
@@ -28,10 +30,11 @@ const guard = (id, state) => {
   if (guards.size > 10000) guards.delete(guards.keys().next().value);
 };
 
-const retryDelay = (err) => {
+const retryAfterMs = (err) => {
   const seconds = Number(err.response?.headers?.["retry-after"]);
-  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : 2000;
+  return Number.isFinite(seconds) && seconds > 0 ? seconds * 1000 : undefined;
 };
+const retryDelay = (err) => retryAfterMs(err) ?? 2000;
 
 // Tiny semaphore so we never have more than MAX_CONCURRENT_FETCHES outbound
 // Spotify requests in flight at the same time.
@@ -57,27 +60,25 @@ const release = () => {
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 
-const fetchFromSpotify = async (showId, limit, getToken) => {
+const fetchFromSpotify = async (showId, limit, getToken, metrics) => {
   for (let attempt = 0; attempt < MAX_RETRIES; attempt += 1) {
     const token = await getToken();
     if (!token) throw new Error("No Spotify token available");
     try {
-      const response = await axios.get(
+      const response = await metrics.attempt(attempt > 0, () => axios.get(
         `https://api.spotify.com/v1/shows/${showId}/episodes`,
         {
           headers: { Authorization: `Bearer ${token}` },
           params: { limit },
         },
-      );
+      ));
       if (!Array.isArray(response.data.items)) throw new Error("Invalid Spotify episode page");
       return response.data;
     } catch (err) {
-      const status = err.response?.status;
-      if (status === 429 && attempt < MAX_RETRIES - 1) {
-        await sleep(retryDelay(err));
-        continue;
-      }
-      throw err;
+      if (err.response?.status !== 429) throw err;
+      metrics.rateLimited(retryAfterMs(err));
+      if (attempt === MAX_RETRIES - 1) throw err;
+      await sleep(retryDelay(err));
     }
   }
 };
@@ -85,18 +86,21 @@ const fetchFromSpotify = async (showId, limit, getToken) => {
 // Coalesce concurrent refreshes for the same show.
 const inFlight = new Map();
 
-const refreshShow = (showId, limit, getToken, hint) => {
+const refreshShow = (showId, limit, getToken, hint, metrics) => {
   const existing = inFlight.get(showId);
   if (existing) {
-    if (existing.limit >= limit) return existing.promise;
+    if (existing.limit >= limit) {
+      metrics.count("joined");
+      return existing.promise;
+    }
     // Wait for the smaller write before fetching deeper so it cannot overwrite us.
-    return existing.promise.then(() => refreshShow(showId, limit, getToken, hint));
+    return existing.promise.then(() => refreshShow(showId, limit, getToken, hint, metrics));
   }
 
   const promise = (async () => {
     await acquire();
     try {
-      const page = await fetchFromSpotify(showId, limit, getToken);
+      const page = await fetchFromSpotify(showId, limit, getToken, metrics);
       const total = Number.isSafeInteger(page.total) && page.total >= 0 ? page.total : undefined;
       const previous = guards.get(showId);
       guards.delete(showId);
@@ -109,6 +113,7 @@ const refreshShow = (showId, limit, getToken, hint) => {
       }
       return store.set(showId, limit, page.items, total);
     } catch (err) {
+      metrics.count("refreshFailures");
       const previous = guards.get(showId)?.delay || 0;
       const delay = Math.min(FRESH_TTL_MS, Math.max(MIN_INTERVAL_MS, previous * 2));
       guard(showId, { delay, until: Date.now() + Math.max(delay, retryDelay(err)) });
@@ -126,7 +131,7 @@ const refreshShow = (showId, limit, getToken, hint) => {
 const sliceEpisodes = (episodes, limit) =>
   Array.isArray(episodes) ? episodes.slice(0, limit) : [];
 
-const resolveShow = async (showId, requestedLimit, getToken, hint, detailed) => {
+const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, metrics) => {
   const fetchLimit = Math.max(requestedLimit, MIN_CACHE_LIMIT);
   const cached = store.get(showId);
   const now = Date.now();
@@ -135,42 +140,55 @@ const resolveShow = async (showId, requestedLimit, getToken, hint, detailed) => 
     status, episodes: sliceEpisodes(episodes, requestedLimit),
   });
   const fallback = () => result(cached ? "stale" : "error");
-  if (state?.delay && now < state.until) return fallback();
+  if (state?.delay && now < state.until) {
+    metrics.count("backoff");
+    return fallback();
+  }
 
-  if (cached && cached.limitUsed >= requestedLimit) {
+  if (!cached) metrics.count("cold");
+  else if (!(cached.limitUsed >= requestedLimit)) metrics.count("deeper");
+  else {
     const age = now - cached.fetchedAt;
     if (hint !== undefined && cached.total !== undefined) {
       const checkedUntil = state?.hints?.get(hint) ?? 0;
-      if (age < RECHECK_MS && (hint === cached.total || now < checkedUntil)) return result("ok");
-      if (age < MIN_INTERVAL_MS) return fallback();
+      if (age < RECHECK_MS && (hint === cached.total || now < checkedUntil)) {
+        metrics.hit(hint !== cached.total ? "guardedHits" : undefined);
+        return result("ok");
+      }
+      if (age < MIN_INTERVAL_MS) {
+        metrics.count("throttled");
+        return fallback();
+      }
+      metrics.count(hint !== cached.total ? "changed" : "recheck");
     } else if (age < FRESH_TTL_MS) {
+      metrics.hit("freshHits");
       return result("ok");
-    } else if (!detailed && age < HARD_TTL_MS) {
-      // Keep stale-while-revalidate for older clients.
-      refreshShow(showId, fetchLimit, getToken).catch((err) => {
-        console.warn(
-          `Background refresh failed for show ${showId}:`,
-          err.message || err,
-        );
-      });
-      return result("stale");
+    } else {
+      metrics.count(hint === undefined ? "noHint" : "noTotal");
+      if (!detailed && age < HARD_TTL_MS) {
+        metrics.observe(refreshShow(showId, fetchLimit, getToken, undefined, metrics));
+        return result("stale");
+      }
     }
   }
 
   try {
-    return result("ok", await refreshShow(showId, fetchLimit, getToken, hint));
-  } catch (err) {
-    console.warn(`Spotify fetch failed for show ${showId}:`, err.message);
+    return result("ok", await refreshShow(showId, fetchLimit, getToken, hint, metrics));
+  } catch {
     return fallback();
   }
 };
 
 const getEpisodesForShows = async (showIds, limit, getToken, counts = {}, detailed = false) => {
+  const metrics = startBatch(showIds.length);
   const entries = await Promise.all(showIds.map(async (id) => {
     const hint = Object.hasOwn(counts, id) ? counts[id] : undefined;
-    const data = await resolveShow(id, limit, getToken, hint, detailed);
+    const data = await resolveShow(id, limit, getToken, hint, detailed, metrics);
+    if (data.status === "stale") metrics.count("stale");
+    if (data.status === "error") metrics.count("errors");
     return [id, detailed ? data : data.episodes];
   }));
+  metrics.finish();
   return Object.fromEntries(entries);
 };
 

@@ -4,7 +4,7 @@ const fs = require("node:fs");
 const path = require("node:path");
 const os = require("node:os");
 const axios = require("axios");
-const store = require("./episodeStore");
+const store = require("../src/episodeStore");
 
 const hour = 3600000;
 const day = 24 * hour;
@@ -15,12 +15,16 @@ const episode = {
 };
 
 function fixture(t, initial = {}) {
+  const logs = [];
+  for (const method of ["info", "warn"]) {
+    t.mock.method(console, method, (line) => logs.push(JSON.parse(line)));
+  }
   t.mock.timers.enable({ apis: ["Date", "setTimeout"], now });
   const dir = fs.mkdtempSync(path.join(os.tmpdir(), "episodes-"));
   const file = path.join(dir, "episodes.json");
   t.after(() => fs.rmSync(dir, { recursive: true }));
   fs.writeFileSync(file, JSON.stringify(initial));
-  return { file, saved: () => {
+  return { file, logs, saved: () => {
     t.mock.timers.tick(501);
     return JSON.parse(fs.readFileSync(file, "utf8"));
   }};
@@ -43,7 +47,7 @@ test("startup compacts old entries, removes unused shows and persists read-only 
 });
 
 test("evicts the least recently used show by UTF-8 bytes, not character count", (t) => {
-  const { file, saved } = fixture(t);
+  const { file, saved, logs } = fixture(t);
   const item = { ...episode, name: "音".repeat(100) };
   const cache = store.createEpisodeStore(file, 1400);
   cache.set("a", 10, [item], 50);
@@ -54,21 +58,132 @@ test("evicts the least recently used show by UTF-8 bytes, not character count", 
   assert.deepEqual(Object.keys(saved()).sort(), ["a", "c"]);
   assert.ok(fs.statSync(file).size <= 1400);
   assert.equal(cache.get("b"), undefined);
+  assert.equal(logs.at(-1).capacityEvictions, 1);
+  assert.equal(logs.at(-1).oversized, 1);
+  assert.equal(logs.at(-1).bytes, fs.statSync(file).size);
+});
+
+test("reports recovery losses and failed writes without paths or record contents", (t) => {
+  const { file, logs } = fixture(t, {
+    privateShow: { episodes: [episode], fetchedAt: now },
+    expired: { episodes: [], fetchedAt: now - 30 * day },
+    invalid: { episodes: "privatePayload" },
+  });
+  store.createEpisodeStore(file);
+  assert.equal(logs[0]?.restored, 1);
+  assert.equal(logs[0].discarded, 2);
+  assert.equal(logs[0].expired, 1);
+  assert.ok(logs[0].discardedBytes > 0);
+  t.mock.method(fs, "renameSync", () => { throw new Error(file); });
+  t.mock.timers.tick(501);
+  assert.equal(logs[1].outcome, "failed");
+  assert.equal(logs[1].writeFailures, 1);
+  assert.equal(logs[1].bytes, logs[0].restoredBytes);
+  fs.writeFileSync(file, "privatePayload");
+  store.createEpisodeStore(file);
+  assert.equal(logs[2].outcome, "invalid");
+  fs.unlinkSync(file);
+  store.createEpisodeStore(file);
+  assert.equal(logs[3].outcome, "missing");
+  assert.doesNotMatch(JSON.stringify(logs), /private|episodes-|音楽/);
+});
+
+test("unmeasurable discarded data cannot prevent startup or hide restored shows", (t) => {
+  const { file, logs } = fixture(t);
+  const nested = "[".repeat(20000) + "0" + "]".repeat(20000);
+  fs.writeFileSync(file, `{"bad":${nested},"valid":{"episodes":[],"fetchedAt":${now}}}`);
+  const cache = store.createEpisodeStore(file);
+  assert.deepEqual(cache.get("valid").episodes, []);
+  assert.equal(logs[0].discarded, 1);
+  assert.equal(logs[0].discardedBytes, null);
 });
 
 function spotify(t, initial) {
-  const { file, saved } = fixture(t, initial);
+  const { file, saved, logs } = fixture(t, initial);
   const create = store.createEpisodeStore;
   t.mock.method(store, "createEpisodeStore", () => create(file));
   const get = t.mock.method(axios, "get", async () => ({ data: { items: [episode], total: 20 } }));
   const restart = () => {
-    delete require.cache[require.resolve("./episodeCache")];
-    const { getEpisodesForShows } = require("./episodeCache");
+    delete require.cache[require.resolve("../src/episodeCache")];
+    const { getEpisodesForShows } = require("../src/episodeCache");
     return (counts, detailed = true) =>
       getEpisodesForShows(Object.keys(counts), 5, async () => "mock", counts, detailed);
   };
-  return { get, restart, load: restart(), saved };
+  return { get, restart, load: restart(), saved, logs };
 }
+
+test("85 concurrent cold lookups join once each, then warm and restored counts avoid reads", async (t) => {
+  const { get, load, saved, restart, logs } = spotify(t);
+  const counts = Object.fromEntries(Array.from({ length: 85 }, (_, i) => [`private${i}`, 20]));
+  await Promise.all([load(counts), load(counts)]);
+  assert.equal(get.mock.callCount(), 85);
+  const batches = logs.filter(row => row.event === "episodeBatch");
+  assert.deepEqual(batches.map(row => [row.cold, row.joined, row.attempts]).sort(),
+    [[85, 0, 85], [85, 85, 0]]);
+  t.mock.timers.tick(2 * hour);
+  await load(counts);
+  assert.equal(logs.at(-1).hits, 85);
+  saved();
+  assert.equal(logs.at(-1).entries, 85);
+  assert.equal(logs.at(-1).writes, 2);
+  const again = restart();
+  assert.equal(logs.at(-1).restored, 85);
+  await again(counts);
+  assert.equal(logs.at(-1).attempts, 0);
+  assert.equal(get.mock.callCount(), 85);
+  await again({ ...counts, private0: 21 });
+  assert.equal(get.mock.callCount(), 86);
+  assert.equal(logs.at(-1).changed, 1);
+  assert.equal(logs.at(-1).hits, 84);
+  assert.equal(logs.at(-1).attempts, 1);
+  assert.doesNotMatch(JSON.stringify(logs), /private|mock|音楽/);
+});
+
+test("burst peak spans batches, expires after 30 seconds and excludes token failures", async (t) => {
+  const { load, logs, get } = spotify(t);
+  get.mock.mockImplementation(async () => {
+    t.mock.timers.tick(50);
+    return { data: { items: [], total: 1 } };
+  });
+  await load({ a: 1 });
+  await load({ b: 1 });
+  assert.equal(logs.at(-1).peakAttempts30s, 2);
+  assert.equal(logs.at(-1).upstreamMs, 50);
+  t.mock.timers.tick(30000);
+  await load({ c: 1 });
+  assert.equal(logs.at(-1).peakAttempts30s, 1);
+  await require("../src/episodeCache").getEpisodesForShows(["d"], 5, async () => null);
+  assert.equal(logs.at(-1).attempts, 0);
+  assert.equal(logs.at(-1).errors, 1);
+});
+
+test("a backward clock adjustment resets the burst window without reporting negative timings", async (t) => {
+  const { load, logs, get } = spotify(t);
+  get.mock.mockImplementationOnce(async () => {
+    t.mock.timers.setTime(now - 1000);
+    return { data: { items: [], total: 1 } };
+  });
+  await load({ a: 1 });
+  assert.equal(logs.at(-1).upstreamMs, 0);
+  assert.equal(logs.at(-1).durationMs, 0);
+  await load({ b: 1 });
+  assert.equal(logs.at(-1).peakAttempts30s, 1);
+});
+
+test("legacy stale responses do not wait for background attempts or expose failures", async (t) => {
+  const { load, logs, get } = spotify(t, {
+    privateShow: { limitUsed: 10, fetchedAt: now - 2 * hour, episodes: [episode] },
+  });
+  let reject;
+  get.mock.mockImplementation(() => new Promise((_, fail) => { reject = fail; }));
+  assert.deepEqual(await load({ privateShow: undefined }, false), { privateShow: [episode] });
+  reject(new Error("privatePayload"));
+  await new Promise(setImmediate);
+  assert.equal(logs.at(-1).stale, 1);
+  assert.equal(logs.at(-1).attempts, 1);
+  assert.equal(logs.at(-1).refreshFailures, 1);
+  assert.doesNotMatch(JSON.stringify(logs), /private/);
+});
 
 test("unchanged shows survive hourly checks and restart, then reconcile after seven days", async (t) => {
   const { load, get, saved, restart } = spotify(t);
@@ -137,7 +252,7 @@ test("a deeper concurrent request waits for a sufficient page before returning o
   get.mock.mockImplementation(async (_, { params }) => ({
     data: { items: Array(params.limit).fill(episode), total: 50 },
   }));
-  const { getEpisodesForShows } = require("./episodeCache");
+  const { getEpisodesForShows } = require("../src/episodeCache");
   const deep = () => getEpisodesForShows(["a"], 50, async () => "mock", { a: 50 }, true);
   const [small, large, other] = await Promise.all([load({ a: 50 }), deep(), deep()]);
   assert.equal(small.a.episodes.length, 5);
@@ -147,7 +262,7 @@ test("a deeper concurrent request waits for a sufficient page before returning o
 });
 
 test("honors Retry-After beyond local failure backoff", async (t) => {
-  const { load, get } = spotify(t);
+  const { load, get, logs } = spotify(t);
   get.mock.mockImplementation(async () => {
     throw Object.assign(new Error("limited"), { response: { status: 429, headers: { "retry-after": "120" } } });
   });
@@ -158,9 +273,19 @@ test("honors Retry-After beyond local failure backoff", async (t) => {
     t.mock.timers.tick(120000);
   }
   await pending;
+  const row = logs.at(-1);
+  assert.equal(row.attempts, 3);
+  assert.equal(row.retries, 2);
+  assert.equal(row.rateLimited, 3);
+  assert.equal(row.maxRetryAfterMs, 120000);
+  assert.equal(row.upstreamMs, 0);
+  assert.equal(row.errors, 1);
+  assert.equal(row.durationMs, 240000);
   t.mock.timers.tick(61000);
   await load({ a: 1 });
   assert.equal(get.mock.callCount(), 3);
+  assert.equal(logs.at(-1).backoff, 1);
+  assert.equal(logs.at(-1).attempts, 0);
 });
 
 for (const size of [85, 125]) {

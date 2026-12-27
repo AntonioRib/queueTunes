@@ -5,7 +5,7 @@ const qs = require("qs");
 const cors = require("cors");
 const rateLimit = require("express-rate-limit");
 require("dotenv").config();
-const episodeCache = require("./episodeCache");
+const episodeCache = require("./src/episodeCache");
 
 const app = express();
 const port = process.env.PORT || 5333;
@@ -94,8 +94,8 @@ const getSpotifyToken = async () => {
     response.data.expiration_time = expirationTime;
     cachedToken = response.data;
     return response.data;
-  } catch (error) {
-    console.error("Error getting access token", error);
+  } catch {
+    console.error("Error getting access token");
     return null;
   }
 };
@@ -259,8 +259,8 @@ app.post("/api/shows/episodes", episodesLimiter, async (req, res) => {
       includeStatus === true,
     );
     return res.json(data);
-  } catch (err) {
-    console.error("Error in /api/shows/episodes:", err.message || err);
+  } catch {
+    console.error("Error in /api/shows/episodes");
     return res.status(500).json({ error: "Failed to fetch show episodes" });
   }
 });

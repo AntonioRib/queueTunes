@@ -1,0 +1,1813 @@
+{
+  "properties": {
+    "lenses": [
+      {
+        "order": 0,
+        "parts": [
+          {
+            "position": {
+              "x": 0,
+              "y": 0,
+              "colSpan": 12,
+              "rowSpan": 1
+            },
+            "metadata": {
+              "type": "Extension/HubsExtension/PartType/MarkdownPart",
+              "inputs": [],
+              "settings": {
+                "content": {
+                  "settings": {
+                    "content": "**01   What listeners experience**  —  Start with how quickly episodes appear and whether every batch loads.",
+                    "title": "",
+                    "subtitle": "",
+                    "markdownSource": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 1,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "3ddc5949-a6f7-4386-9adf-bf645e89760a",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name in (\"EpisodeVisible\", \"EpisodeLoad\")\n| where Name == \"EpisodeVisible\" or tostring(Properties.outcome) == \"complete\"\n| summarize MedianMs=percentile(todouble(Measurements.durationMs), 50) by Mode=tostring(Properties.mode), Stage=iff(Name == \"EpisodeVisible\", \"First visible\", \"Full load\")\n| summarize FirstVisibleMs=maxif(MedianMs, Stage == \"First visible\"), FullLoadMs=maxif(MedianMs, Stage == \"Full load\") by Mode\n| order by Mode asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "First episodes vs. full list (ms)",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Mode",
+                      "type": "string"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "FirstVisibleMs",
+                        "type": "real"
+                      },
+                      {
+                        "name": "FullLoadMs",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Median wait by load mode. A wider gap means more loading after the first results."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "First episodes vs. full list (ms)",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Median wait by load mode. A wider gap means more loading after the first results."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 1,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "7b46630e-1c4b-4c5b-9ce9-e5b5a27ee291",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name == \"EpisodeBatch\"\n| summarize Complete=countif(Properties.outcome == \"complete\"), Incomplete=countif(Properties.outcome == \"incomplete\") by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "StackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Episode batches by day",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "Complete",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Incomplete",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "One load can fetch several batches. Incomplete batches may show older results."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Episode batches by day",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "One load can fetch several batches. Incomplete batches may show older results."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 5,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "sharedTimeRange",
+                  "isOptional": true
+                },
+                {
+                  "name": "options",
+                  "value": {
+                    "chart": {
+                      "metrics": [
+                        {
+                          "resourceMetadata": {
+                            "id": "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/staticSites/QueueTunesFrontend"
+                          },
+                          "name": "SiteHits",
+                          "aggregationType": 1,
+                          "namespace": "microsoft.web/staticsites",
+                          "metricVisualization": {
+                            "displayName": "SiteHits"
+                          }
+                        }
+                      ],
+                      "title": "Site hits · Requests to the site, not unique visitors",
+                      "titleKind": 2,
+                      "visualization": {
+                        "chartType": 2,
+                        "legendVisualization": {
+                          "isVisible": false,
+                          "position": 2,
+                          "hideHoverCard": false,
+                          "hideLabelNames": true
+                        },
+                        "axisVisualization": {
+                          "x": {
+                            "isVisible": true,
+                            "axisType": 2
+                          },
+                          "y": {
+                            "isVisible": true,
+                            "axisType": 1
+                          }
+                        }
+                      },
+                      "timespan": {
+                        "relative": {
+                          "duration": 604800000
+                        },
+                        "showUTCTime": false,
+                        "grain": 1
+                      }
+                    }
+                  },
+                  "isOptional": true
+                }
+              ],
+              "type": "Extension/HubsExtension/PartType/MonitorChartPart",
+              "settings": {
+                "content": {
+                  "options": {
+                    "chart": {
+                      "metrics": [
+                        {
+                          "resourceMetadata": {
+                            "id": "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/staticSites/QueueTunesFrontend"
+                          },
+                          "name": "SiteHits",
+                          "aggregationType": 1,
+                          "namespace": "microsoft.web/staticsites",
+                          "metricVisualization": {
+                            "displayName": "SiteHits"
+                          }
+                        }
+                      ],
+                      "title": "Site hits · Requests to the site, not unique visitors",
+                      "titleKind": 2,
+                      "visualization": {
+                        "chartType": 2,
+                        "legendVisualization": {
+                          "isVisible": false,
+                          "position": 2,
+                          "hideHoverCard": false,
+                          "hideLabelNames": true
+                        },
+                        "axisVisualization": {
+                          "x": {
+                            "isVisible": true,
+                            "axisType": 2
+                          },
+                          "y": {
+                            "isVisible": true,
+                            "axisType": 1
+                          }
+                        },
+                        "disablePinning": true
+                      }
+                    }
+                  }
+                }
+              },
+              "filters": {
+                "MsPortalFx_TimeRange": {
+                  "model": {
+                    "format": "local",
+                    "granularity": "auto",
+                    "relative": "10080m"
+                  }
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 5,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "a3fb40dc-da64-47ff-a423-7ea59e5da72b",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name == \"EpisodeLoad\"\n| summarize Initial=countif(Properties.mode == \"initial\"), Cached=countif(Properties.mode == \"cached\"), Manual=countif(Properties.mode == \"manual\") by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "StackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Picker loads by day",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "Initial",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Cached",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Manual",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Initial loads, cached opens and manual refreshes."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Picker loads by day",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Initial loads, cached opens and manual refreshes."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 9,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "62d06539-d773-40ed-b41d-c3be53c3a142",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name == \"EpisodeLoad\" and isnotnull(Measurements.followedShows)\n| summarize MedianShows=percentile(toint(Measurements.followedShows), 50), P95Shows=percentile(toint(Measurements.followedShows), 95) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Followed shows per load",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "MedianShows",
+                        "type": "long"
+                      },
+                      {
+                        "name": "P95Shows",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Half of live loads have at most the median count; 95% are at or below p95."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Followed shows per load",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Half of live loads have at most the median count; 95% are at or below p95."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 9,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "a0c9bf73-d4f0-41e4-a4f6-d4c4bfa7eca3",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name == \"EpisodeLoad\" and Properties.mode in (\"cached\", \"initial\")\n| summarize HitPercent=round(100.0 * countif(Properties.mode == \"cached\") / count(), 1) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Browser cache hit rate (%)",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "HitPercent",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Share of automatic opens served locally. Excludes manual refreshes."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Browser cache hit rate (%)",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Share of automatic opens served locally. Excludes manual refreshes."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 13,
+              "colSpan": 12,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "3c8fedc3-ff68-4f2a-ae4f-a51136233d6f",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppEvents\n| where Name in (\"EpisodeVisible\", \"EpisodeLoad\", \"EpisodeBatch\", \"EpisodeSelection\")\n| where Name !in (\"EpisodeLoad\", \"EpisodeBatch\") or tostring(Properties.outcome) == \"complete\"\n| summarize MedianMs=percentile(todouble(Measurements.durationMs), 50), P95Ms=percentile(todouble(Measurements.durationMs), 95), Samples=count() by Metric=strcat(tostring(Properties.mode), \" / \", substring(Name, 7))\n| order by Metric asc\n| project Metric=strcat(Metric, \" (n=\", Samples, \")\"), MedianMs, P95Ms",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Picker timing by mode and step (ms)",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Metric",
+                      "type": "string"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "MedianMs",
+                        "type": "real"
+                      },
+                      {
+                        "name": "P95Ms",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Median is typical. Only 5% take longer than p95. Selection includes time spent choosing."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Picker timing by mode and step (ms)",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Median is typical. Only 5% take longer than p95. Selection includes time spent choosing."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 17,
+              "colSpan": 12,
+              "rowSpan": 1
+            },
+            "metadata": {
+              "type": "Extension/HubsExtension/PartType/MarkdownPart",
+              "inputs": [],
+              "settings": {
+                "content": {
+                  "settings": {
+                    "content": "**02   What drives Spotify requests**  —  Backend episode calls only. Blank charts may mean console logs are missing.",
+                    "title": "",
+                    "subtitle": "",
+                    "markdownSource": 1
+                  }
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 18,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "c3598540-0f79-4b49-9b07-0c2f68450af7",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize PeakCalls=max(tolong(d.peakAttempts30s)) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Peak calls in 30 seconds",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "PeakCalls",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Busiest rolling window on this worker, not the full Spotify app quota."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Peak calls in 30 seconds",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Busiest rolling window on this worker, not the full Spotify app quota."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 18,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "845b6d79-68a5-4381-a31d-d38487ffb2df",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize Responses429=sum(tolong(d.rateLimited)), Retries=sum(tolong(d.retries)) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Spotify rate limits and retries",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "Responses429",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Retries",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "A 429 means Spotify asked us to slow down. Not every 429 is retried."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Spotify rate limits and retries",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "A 429 means Spotify asked us to slow down. Not every 429 is retried."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 22,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "f8a5af12-2f0f-41b0-a081-4e7761dbaf72",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize HitPercent=round(100.0 * sum(tolong(d.hits)) / sum(tolong(d.shows)), 1) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Server cache hit rate (%)",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "HitPercent",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Share of show lookups answered from the server cache, across all listeners."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Server cache hit rate (%)",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Share of show lookups answered from the server cache, across all listeners."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 22,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "d4735eb7-4ccb-4ad8-b685-cf5437c00fe7",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize CallsPer100=round(100.0 * sum(tolong(d.attempts)) / sum(tolong(d.shows)), 1) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Spotify calls per 100 show lookups",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "CallsPer100",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Includes retries. Lower means fewer requests for the same number of shows."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Spotify calls per 100 show lookups",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Includes retries. Lower means fewer requests for the same number of shows."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 26,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "1f380de0-ecfe-40ff-bda3-60d2bcfad8ad",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize Cold=sum(tolong(d.cold)), Changed=sum(tolong(d.changed)), Recheck=sum(tolong(d.recheck)), MissingCount=sum(tolong(d.noHint)+tolong(d.noTotal)), Deeper=sum(tolong(d.deeper)) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "StackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Why shows needed a refresh",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "Cold",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Changed",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Recheck",
+                        "type": "long"
+                      },
+                      {
+                        "name": "MissingCount",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Deeper",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Counts show lookups, not Spotify calls. Several lookups can share one request."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Why shows needed a refresh",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Counts show lookups, not Spotify calls. Several lookups can share one request."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 6,
+              "y": 26,
+              "colSpan": 6,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "184e9ded-1a1d-4d30-84f9-3fe70c181d09",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has_any (\"episodeFlush\", \"episodeRecovery\")\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where (d.event == \"episodeFlush\" and d.outcome == \"written\") or d.event == \"episodeRecovery\"\n| extend EventName=tostring(d.event), SavedSize=tolong(d.entries)\n| sort by TimeGenerated asc\n| serialize PreviousEvent=prev(EventName), PreviousSize=prev(SavedSize)\n| where d.event == \"episodeRecovery\"\n| project Restart=strcat(format_datetime(TimeGenerated, \"yyyy-MM-dd HH:mm:ss\"), \" · \", tostring(d.outcome)), LastSaved=iff(PreviousEvent == \"episodeFlush\", PreviousSize, long(null)), Restored=tolong(d.restored)",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Cache recovery at startup",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Restart",
+                      "type": "string"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "LastSaved",
+                        "type": "long"
+                      },
+                      {
+                        "name": "Restored",
+                        "type": "long"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Shows in the previous successful save vs. shows restored. No startup means no bars."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Cache recovery at startup",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Shows in the previous successful save vs. shows restored. No startup means no bars."
+                }
+              }
+            }
+          },
+          {
+            "position": {
+              "x": 0,
+              "y": 30,
+              "colSpan": 12,
+              "rowSpan": 4
+            },
+            "metadata": {
+              "inputs": [
+                {
+                  "name": "resourceTypeMode",
+                  "isOptional": true
+                },
+                {
+                  "name": "ComponentId",
+                  "isOptional": true
+                },
+                {
+                  "name": "Scope",
+                  "value": {
+                    "resourceIds": [
+                      "/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.OperationalInsights/workspaces/queuetunes-logs"
+                    ]
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "PartId",
+                  "value": "ca462b3c-460a-4a24-a916-fcb74cdf74f6",
+                  "isOptional": true
+                },
+                {
+                  "name": "Version",
+                  "value": "2.0",
+                  "isOptional": true
+                },
+                {
+                  "name": "TimeRange",
+                  "value": "P7D",
+                  "isOptional": true
+                },
+                {
+                  "name": "DashboardId",
+                  "isOptional": true
+                },
+                {
+                  "name": "DraftRequestParameters",
+                  "value": {
+                    "scope": "hierarchy"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "Query",
+                  "value": "AppServiceConsoleLogs\n| where _ResourceId =~ \"/subscriptions/__SUBSCRIPTION_ID__/resourceGroups/QueueTunes/providers/Microsoft.Web/sites/QueueTunesBackend\"\n| where ResultDescription has \"episodeBatch\"\n| extend d=parse_json(extract(@\"(\\{.*\\})\", 1, ResultDescription))\n| where tostring(d.event) == \"episodeBatch\"\n| summarize MedianMs=percentile(todouble(d.durationMs), 50), P95Ms=percentile(todouble(d.durationMs), 95) by Day=bin(TimeGenerated, 1d)\n| order by Day asc",
+                  "isOptional": true
+                },
+                {
+                  "name": "ControlType",
+                  "value": "FrameControlChart",
+                  "isOptional": true
+                },
+                {
+                  "name": "SpecificChart",
+                  "value": "UnstackedColumn",
+                  "isOptional": true
+                },
+                {
+                  "name": "PartTitle",
+                  "value": "Backend batch time (ms)",
+                  "isOptional": true
+                },
+                {
+                  "name": "Dimensions",
+                  "value": {
+                    "xAxis": {
+                      "name": "Day",
+                      "type": "datetime"
+                    },
+                    "yAxis": [
+                      {
+                        "name": "MedianMs",
+                        "type": "real"
+                      },
+                      {
+                        "name": "P95Ms",
+                        "type": "real"
+                      }
+                    ],
+                    "aggregation": "Sum"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "LegendOptions",
+                  "value": {
+                    "isEnabled": true,
+                    "position": "Bottom"
+                  },
+                  "isOptional": true
+                },
+                {
+                  "name": "IsQueryContainTimeRange",
+                  "value": false,
+                  "isOptional": true
+                },
+                {
+                  "name": "PartSubTitle",
+                  "isOptional": true,
+                  "value": "Median and slow-end waits include queueing, not browser rendering."
+                }
+              ],
+              "type": "Extension/Microsoft_OperationsManagementSuite_Workspace/PartType/LogsDashboardPart",
+              "settings": {
+                "content": {
+                  "PartTitle": "Backend batch time (ms)",
+                  "IsQueryContainTimeRange": false,
+                  "PartSubTitle": "Median and slow-end waits include queueing, not browser rendering."
+                }
+              }
+            }
+          }
+        ]
+      }
+    ],
+    "metadata": {
+      "model": {
+        "timeRange": {
+          "value": {
+            "relative": {
+              "duration": 168,
+              "timeUnit": 1
+            }
+          },
+          "type": "MsPortalFx.Composition.Configuration.ValueTypes.TimeRange"
+        },
+        "filterLocale": {
+          "value": "en-us"
+        },
+        "filters": {
+          "value": {
+            "MsPortalFx_TimeRange": {
+              "model": {
+                "format": "utc",
+                "granularity": "auto",
+                "relative": "7d"
+              },
+              "displayCache": {
+                "name": "UTC Time",
+                "value": "Past 7 days"
+              },
+              "filteredPartIds": [
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c168",
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c170",
+                "StartboardPart-MonitorChartPart-691e92ae-2d22-4670-85f1-e3aa12c8c166",
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c172",
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c16c",
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c16e",
+                "StartboardPart-LogsDashboardPart-691e92ae-2d22-4670-85f1-e3aa12c8c16a",
+                "StartboardPart-LogsDashboardPart-7efee64b-8632-4346-86b8-1a08df2c96ad",
+                "StartboardPart-LogsDashboardPart-0d056c6a-2e40-4283-9854-7e741b784e9c",
+                "StartboardPart-LogsDashboardPart-77b3406d-20fc-4417-8c52-bb701e78ada2",
+                "StartboardPart-LogsDashboardPart-e123c1b9-1241-4e7b-b224-467e86451093",
+                "StartboardPart-LogsDashboardPart-844d05f0-ae1f-48b7-b525-c2c4aabdca02",
+                "StartboardPart-LogsDashboardPart-18634db0-f245-4874-ad03-eb07163985fa",
+                "StartboardPart-LogsDashboardPart-3d294dc9-f57a-49e6-918c-23cef3e4d8fb"
+              ]
+            }
+          }
+        }
+      }
+    }
+  },
+  "name": "QueueTunes-Episode-Health",
+  "type": "Microsoft.Portal/dashboards",
+  "location": "INSERT LOCATION",
+  "tags": {
+    "hidden-title": "QueueTunes - Episode health (v3)"
+  },
+  "apiVersion": "2022-12-01-preview"
+}
