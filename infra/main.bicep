@@ -41,7 +41,11 @@ module monitor './modules/monitoring.bicep' = {
   name: 'queuetunes-monitoring'
   params: {
     config: monitoring
+    backendName: hosting.backendName
   }
+  dependsOn: [
+    host
+  ]
 }
 
 module identity './modules/deployment-identity.bicep' = {

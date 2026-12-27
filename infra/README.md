@@ -11,7 +11,7 @@ application code. Application releases use the CI-gated GitHub workflows.
 | Frontend | Static Web App |
 | Domain | Custom apex domain, with `www` and the Azure hostname redirecting to it |
 | DNS | Azure DNS apex alias and `www` CNAME |
-| Monitoring | Application Insights and its existing external workspace |
+| Monitoring | Application Insights and backend console logs in the existing Log Analytics workspace |
 | Deployment identity | Managed identity and GitHub `Production` federation, with backend-scoped access |
 
 `main.bicep` models the hosting, monitoring, and identity baseline.
@@ -37,9 +37,15 @@ copy is ignored. Uploading does not configure telemetry. If tiles show
 404, check that the portal account can open both `queuetunes-logs` and
 `QueueTunesFrontend` directly and that the subscription filter includes them.
 
-The picker charts use `AppEvents`. The server charts require the backend's
-JSON console logs in `AppServiceConsoleLogs` in the same workspace. Confirm
-ingestion and costs before enabling any export. Blank charts are not zeroes.
+The picker charts use `AppEvents`. The [monitoring module](modules/monitoring.bicep)
+defines `queuetunes-console-to-logs` on the backend App Service. It sends all
+console output, including the episode summaries, to `AppServiceConsoleLogs`
+in `monitoring.workspaceResourceId`. It does not export HTTP request logs or
+metrics. Adding the setting restarts the app and ingestion may incur charges.
+
+After deployment, refresh the episode picker and check `AppServiceConsoleLogs`
+for `episodeBatch` in `ResultDescription` from the backend resource. Allow for
+ingestion delay. Blank charts are not zeroes.
 For startup comparisons, include the last successful save before restart
 in the selected time range. See the [runbook](../docs/runbook.md) for metrics.
 
