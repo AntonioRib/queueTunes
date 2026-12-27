@@ -7,9 +7,11 @@ const { createBatchReporter } = require("./telemetry/episodeTelemetry");
 const store = createEpisodeStore();
 const startBatch = createBatchReporter();
 
-const FRESH_TTL_MS = 60 * 60 * 1000;
-const HARD_TTL_MS = 24 * 60 * 60 * 1000;
-const RECHECK_MS = 7 * HARD_TTL_MS;
+const HOUR_MS = 60 * 60 * 1000;
+const DAY_MS = 24 * HOUR_MS;
+const FRESH_TTL_MS = HOUR_MS;
+const HARD_TTL_MS = DAY_MS;
+const MANUAL_RECHECK_MS = 15 * 60 * 1000;
 const MIN_INTERVAL_MS = 60000;
 
 // Always fetch at least this many episodes so cache entries are reusable
@@ -131,7 +133,29 @@ const refreshShow = (showId, limit, getToken, hint, metrics) => {
 const sliceEpisodes = (episodes, limit) =>
   Array.isArray(episodes) ? episodes.slice(0, limit) : [];
 
-const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, metrics) => {
+// Rolling catalogs can replace episodes without changing totals. Anchor activity
+// to the fetch date so aging cached releases cannot postpone their own recheck.
+const recheckAfterMs = (cached, manualRefresh) => {
+  const fetchDay = Math.floor(cached.fetchedAt / DAY_MS);
+  const weekly = new Set();
+  let activeThisMonth = false;
+  for (const { id, release_date: date } of cached.episodes.slice(0, MIN_CACHE_LIMIT)) {
+    if (!id || typeof date !== "string" || !/^\d{4}-\d{2}-\d{2}$/.test(date)) continue;
+    const time = Date.parse(date);
+    if (!Number.isFinite(time) || new Date(time).toISOString().slice(0, 10) !== date) continue;
+    const daysAgo = fetchDay - time / DAY_MS;
+    if (daysAgo < 0 || daysAgo >= 30) continue;
+    activeThisMonth = true;
+    if (daysAgo < 7) weekly.add(id);
+  }
+  if (manualRefresh && weekly.size) return MANUAL_RECHECK_MS;
+  if (weekly.size >= 8) return HOUR_MS;
+  if (weekly.size >= 4) return 3 * HOUR_MS;
+  if (weekly.size) return 12 * HOUR_MS;
+  return activeThisMonth ? DAY_MS : 7 * DAY_MS;
+};
+
+const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, manualRefresh, metrics) => {
   const fetchLimit = Math.max(requestedLimit, MIN_CACHE_LIMIT);
   const cached = store.get(showId);
   const now = Date.now();
@@ -149,9 +173,10 @@ const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, met
   else if (!(cached.limitUsed >= requestedLimit)) metrics.count("deeper");
   else {
     const age = now - cached.fetchedAt;
+    const recheck = recheckAfterMs(cached, manualRefresh);
     if (hint !== undefined && cached.total !== undefined) {
       const checkedUntil = state?.hints?.get(hint) ?? 0;
-      if (age < RECHECK_MS && (hint === cached.total || now < checkedUntil)) {
+      if (age < recheck && (hint === cached.total || now < checkedUntil)) {
         metrics.hit(hint !== cached.total ? "guardedHits" : undefined);
         return result("ok");
       }
@@ -160,7 +185,7 @@ const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, met
         return fallback();
       }
       metrics.count(hint !== cached.total ? "changed" : "recheck");
-    } else if (age < FRESH_TTL_MS) {
+    } else if (age < Math.min(FRESH_TTL_MS, recheck)) {
       metrics.hit("freshHits");
       return result("ok");
     } else {
@@ -179,11 +204,11 @@ const resolveShow = async (showId, requestedLimit, getToken, hint, detailed, met
   }
 };
 
-const getEpisodesForShows = async (showIds, limit, getToken, counts = {}, detailed = false) => {
+const getEpisodesForShows = async (showIds, limit, getToken, counts = {}, detailed = false, manualRefresh = false) => {
   const metrics = startBatch(showIds.length);
   const entries = await Promise.all(showIds.map(async (id) => {
     const hint = Object.hasOwn(counts, id) ? counts[id] : undefined;
-    const data = await resolveShow(id, limit, getToken, hint, detailed, metrics);
+    const data = await resolveShow(id, limit, getToken, hint, detailed, manualRefresh, metrics);
     if (data.status === "stale") metrics.count("stale");
     if (data.status === "error") metrics.count("errors");
     return [id, detailed ? data : data.episodes];

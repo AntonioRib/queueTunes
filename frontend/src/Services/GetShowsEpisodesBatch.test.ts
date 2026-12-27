@@ -20,10 +20,10 @@ it('restricts count hints to their batch and retains success when another chunk 
         .mockResolvedValueOnce({ data: { s100: { episodes: [], status: 'ok' } } });
     vi.spyOn(console, 'error').mockImplementation(() => {});
     try {
-        const result = await GetShowsEpisodesBatch(ids, 5, { s1: 4, s2: -1, s100: 2 });
-        expect(post.mock.calls[0][1]).toMatchObject({ episodeCounts: { s1: 4 } });
+        const result = await GetShowsEpisodesBatch(ids, 5, { s1: 4, s2: -1, s100: 2 }, true);
+        expect(post.mock.calls[0][1]).toMatchObject({ episodeCounts: { s1: 4 }, manualRefresh: true });
         expect(post.mock.calls[1][1]).toEqual({
-            showIds: ['s100'], limit: 5, episodeCounts: { s100: 2 }, includeStatus: true,
+            showIds: ['s100'], limit: 5, episodeCounts: { s100: 2 }, includeStatus: true, manualRefresh: true,
         });
         expect(result.s100).toEqual({ episodes: [], status: 'ok' });
         expect(result.s1).toBeUndefined();

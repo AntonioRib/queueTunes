@@ -257,6 +257,7 @@ app.post("/api/shows/episodes", episodesLimiter, async (req, res) => {
       getValidSpotifyToken,
       episodeCounts,
       includeStatus === true,
+      req.body.manualRefresh === true,
     );
     return res.json(data);
   } catch {

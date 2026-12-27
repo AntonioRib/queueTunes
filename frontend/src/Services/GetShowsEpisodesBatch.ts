@@ -40,6 +40,7 @@ const requestChunk = async (
     showIds: string[],
     limit: number,
     counts: Record<string, number>,
+    manualRefresh: boolean,
 ): Promise<Batch> => {
     const episodeCounts = Object.fromEntries(showIds
         .filter(id => Number.isSafeInteger(counts[id]) && counts[id] >= 0)
@@ -47,7 +48,7 @@ const requestChunk = async (
     try {
         const response = await axios.post<BatchResponse>(
             backendUrl('/api/shows/episodes'),
-            { showIds, limit, episodeCounts, includeStatus: true },
+            { showIds, limit, episodeCounts, includeStatus: true, ...(manualRefresh && { manualRefresh }) },
         );
         const batch: Batch = {};
         for (const id of showIds) {
@@ -73,16 +74,18 @@ const requestChunk = async (
  * @param showIds - Spotify show ids.
  * @param limit - Max episodes per show. Default 5.
  * @param counts - Episode totals from the live saved-show pages.
+ * @param manualRefresh - Request an earlier check for active shows, not an unconditional Spotify fetch.
  * @returns Per-show status and episodes. A missing result means a failed chunk.
  */
 export const GetShowsEpisodesBatch = async (
     showIds: string[],
     limit: number = 5,
     counts: Record<string, number> = {},
+    manualRefresh = false,
 ): Promise<Batch> => {
     if (showIds.length === 0) return {};
 
     const chunks = chunk(showIds, MAX_IDS_PER_REQUEST);
-    const results = await Promise.all(chunks.map(c => requestChunk(c, limit, counts)));
+    const results = await Promise.all(chunks.map(c => requestChunk(c, limit, counts, manualRefresh)));
     return Object.assign({}, ...results);
 };

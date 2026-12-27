@@ -364,6 +364,7 @@ it.each([
     second.rerender(<EpisodePickerStep {...props} lookbackDays={3} />);
     await waitFor(() => expect(get).toHaveBeenCalledTimes(2 * pages));
     await waitFor(() => expect(post).toHaveBeenCalledTimes(2 * sizes.length));
+    for (const [, body] of post.mock.calls) expect(body).not.toHaveProperty('manualRefresh');
 });
 
 it('replaces successful shows, removes unfollowed and empty ones, and preserves failed selections for retry', async () => {
@@ -428,10 +429,14 @@ it('finishes a pending manual refresh with the latest date filter', async () => 
         timestamp: Date.now(), episodes: [episode('previous', 'a')],
     }));
     const earlier = { ...episode('earlier', 'a'), release_date: new Date(Date.now() - 48 * hour).toISOString() };
-    vi.spyOn(axios, 'get').mockResolvedValue({ data: { items: [show('a', 5)] } });
-    const post = vi.spyOn(axios, 'post').mockResolvedValue({ data: {
-        a: { status: 'ok', episodes: [episode('today', 'a'), earlier] },
-    } });
+    const items = [show('a', 600), ...Array.from({ length: 25 }, (_, i) => show(`s${i}`, 1))];
+    vi.spyOn(axios, 'get').mockResolvedValue({ data: { items } });
+    const post = vi.spyOn(axios, 'post').mockImplementation(async (_, body) => {
+        const { showIds } = body as { showIds: string[] };
+        return { data: Object.fromEntries(showIds.map(id => [id, {
+            status: 'ok', episodes: id === 'a' ? [episode('today', 'a'), earlier] : [],
+        }])) };
+    });
     const props = picker();
     const view = render(<EpisodePickerStep {...props} />);
     const refresh = screen.getByRole('button', { name: strings.episodePicker.refreshTitle });
@@ -445,7 +450,9 @@ it('finishes a pending manual refresh with the latest date filter', async () => 
     await waitFor(() => expect(refresh).toBeEnabled());
     expect(screen.queryByRole('status')).not.toBeInTheDocument();
     expect(screen.queryByText('earlier')).toBeNull();
-    expect(post).toHaveBeenCalledTimes(1);
+    expect(screen.queryByText('previous')).toBeNull();
+    expect(post).toHaveBeenCalledTimes(2);
+    for (const [, body] of post.mock.calls) expect(body).toHaveProperty('manualRefresh', true);
 });
 
 it('retains the wizard fallback across Back navigation when storage and the next batch fail', async () => {

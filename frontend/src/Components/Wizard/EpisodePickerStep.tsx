@@ -178,7 +178,8 @@ export function EpisodePickerStep({
                     const counts = Object.fromEntries(shows
                         .flatMap(show => show.total_episodes === undefined ? [] : [[show.id, show.total_episodes]]));
                     const batchStarted = performance.now();
-                    requests.push(GetShowsEpisodesBatch(shows.map(show => show.id), 5, counts).then(batch => {
+                    const ids = shows.map(show => show.id);
+                    requests.push(GetShowsEpisodesBatch(ids, 5, counts, forceFullRefresh).then(batch => {
                         if (controller.signal.aborted) return;
                         load?.batch(batchStarted, shows.every(show => batch[show.id]?.status === 'ok'));
                         let changed = false;

@@ -106,8 +106,8 @@ function spotify(t, initial) {
   const restart = () => {
     delete require.cache[require.resolve("../src/episodeCache")];
     const { getEpisodesForShows } = require("../src/episodeCache");
-    return (counts, detailed = true) =>
-      getEpisodesForShows(Object.keys(counts), 5, async () => "mock", counts, detailed);
+    return (counts, detailed = true, manualRefresh = false) =>
+      getEpisodesForShows(Object.keys(counts), 5, async () => "mock", counts, detailed, manualRefresh);
   };
   return { get, restart, load: restart(), saved, logs };
 }
@@ -185,8 +185,91 @@ test("legacy stale responses do not wait for background attempts or expose failu
   assert.doesNotMatch(JSON.stringify(logs), /private/);
 });
 
-test("unchanged shows survive hourly checks and restart, then reconcile after seven days", async (t) => {
+const history = (dates) => ({
+  total: 600, fetchedAt: now, limitUsed: 10,
+  episodes: dates.map((release_date, i) => ({ ...episode, id: `old${i}`, release_date })),
+});
+
+for (const [count, date, interval] of [
+  [8, "2026-12-19", hour],
+  [7, "2026-12-25", 3 * hour],
+  [4, "2026-12-25", 3 * hour],
+  [3, "2026-12-25", 12 * hour],
+  [1, "2026-12-19", 12 * hour],
+  [1, "2026-12-18", day],
+  [1, "2026-11-26", day],
+  [1, "2026-11-25", 7 * day],
+]) {
+  test(`${count} releases on ${date}: refresh a rolling catalog after ${interval / hour}h`, async (t) => {
+    const entry = history(Array(count).fill(date));
+    entry.episodes.push(entry.episodes[0]);
+    const { load, get } = spotify(t, { a: entry });
+    get.mock.mockImplementation(async () => ({ data: { items: [episode], total: 600 } }));
+    t.mock.timers.tick(interval - 1);
+    assert.equal((await load({ a: 600 })).a.episodes[0].id, "old0");
+    assert.equal(get.mock.callCount(), 0);
+    t.mock.timers.tick(1);
+    assert.equal((await load({ a: 600 })).a.episodes[0].id, "one");
+    assert.equal(get.mock.callCount(), 1);
+  });
+}
+
+test("invalid, partial and future dates do not make an idle feed active", async (t) => {
+  const { load, get } = spotify(t, { a: history(["2026-12", "2026-11-31", "2026-12-26", "bad"]) });
+  t.mock.timers.tick(day);
+  await load({ a: 600 });
+  assert.equal(get.mock.callCount(), 0);
+});
+
+test("manual refresh shares a 15-minute cooldown only for active shows, including after restart", async (t) => {
+  const { load, get, restart, saved } = spotify(t, {
+    active: history(["2026-12-19"]), quiet: history(["2026-12-18"]),
+  });
+  const counts = { active: 600, quiet: 600 };
+  get.mock.mockImplementation(async () => ({ data: { items: [episode], total: 600 } }));
+  t.mock.timers.tick(899000);
+  await load(counts, true, true);
+  assert.equal(get.mock.callCount(), 0);
+  t.mock.timers.tick(1000);
+  const [first, second] = await Promise.all([load(counts, true, true), load(counts, true, true)]);
+  assert.equal(first.active.episodes[0].id, "one");
+  assert.equal(second.quiet.episodes[0].id, "old0");
+  assert.equal(get.mock.callCount(), 1);
+  saved();
+  await restart()(counts, true, true);
+  assert.equal(get.mock.callCount(), 1);
+});
+
+test("manual refresh shortens missing-count freshness but honors failure backoff", async (t) => {
+  const { load, get } = spotify(t, { a: history(["2026-12-25"]) });
+  t.mock.timers.tick(15 * 60000);
+  get.mock.mockImplementation(async () => { throw new Error("offline"); });
+  assert.equal((await load({ a: undefined }, true, true)).a.status, "stale");
+  assert.equal((await load({ a: 600 }, true, true)).a.status, "stale");
+  assert.equal(get.mock.callCount(), 1);
+});
+
+test("new counts use one minute; a known market mismatch uses the manual cooldown", async (t) => {
+  const { load, get } = spotify(t, { a: history(["2026-12-25"]) });
+  const refresh = () => load({ a: 601 }, true, true);
+  t.mock.timers.tick(59999);
+  assert.equal((await refresh()).a.status, "stale");
+  t.mock.timers.tick(1);
+  await refresh();
+  assert.equal(get.mock.callCount(), 1);
+  t.mock.timers.tick(14 * 60000);
+  await refresh();
+  assert.equal(get.mock.callCount(), 1);
+  t.mock.timers.tick(60000);
+  await refresh();
+  assert.equal(get.mock.callCount(), 2);
+});
+
+test("inactive shows survive hourly checks and restart, then reconcile after seven days", async (t) => {
   const { load, get, saved, restart } = spotify(t);
+  get.mock.mockImplementation(async () => ({
+    data: { items: [{ ...episode, release_date: "2026-10-01" }], total: 20 },
+  }));
   const counts = Object.fromEntries(Array.from({ length: 43 }, (_, i) => [`s${i}`, 20]));
   await load(counts);
   assert.equal(get.mock.callCount(), 43);
